@@ -1,0 +1,684 @@
+---
+title: "MLMs"
+output:
+  html_document:
+    code_folding: hide
+    number_sections: yes
+    toc: yes
+    toc_float: 
+      collapsed: false 
+editor_options: 
+  chunk_output_type: console
+---
+
+
+# Load packages
+```{r}
+library(psych)
+library(lme4)
+library(lmerTest)
+library(tidyr)
+library(sjPlot)
+library(interactions)
+library(purrr)
+library(Hmisc)
+library(MuMIn) 
+library(dplyr)
+library(stats)
+library(tibble)
+library(ggplot2)
+library(patchwork)
+library(stats)
+```
+
+# Read in Data
+```{r}
+#path <- ""
+setwd(path)
+dat <- read.csv("dat_experiment_centered.csv")
+```
+
+# 1. Null Model
+This model contains narcissism states as criterion and the person as nesting variable at Level 2.  In this model we will compute Intraclass correlations (ICCs), to examine the narcissism state fluctuations for each narcissism facet. To compute the ICCs the variables do not need to be centered yet.
+
+## Get ICC's
+### Big Five States
+```{r}
+names(dat)
+states_list <- list(
+  "ext" = dat$PS_ext_aggr_s_slf,
+  "con" = dat$PS_con_aggr_s_slf,
+  "agr" = dat$PS_agr_aggr_s_slf,
+  "neu" = dat$PS_neu_aggr_s_slf,
+  "opn" = dat$PS_opn_aggr_s_slf)
+
+# get CIs around ICCs
+get_model_and_ICC <- function(variables){
+  empty.model <- lmer(variables ~ 1 + (1|ID), data = dat, REML = FALSE, control = lmerControl(optimizer = "bobyqa")) #for the ICCs I only nested the variables in the ID (not the ID and the group)
+  icc <- get_ICC(empty.model)
+  return(list(icc, empty.model))
+}
+
+get_ICC <- function(lmer_model){
+  variances <- as.data.frame(summary(lmer_model)$varcor)
+  variances$vcov[1] / (variances$vcov[1] + variances$vcov[2])
+}
+
+all_ICC_and_mods <- lapply(states_list, FUN = get_model_and_ICC)  # get models and ICCs into lists 
+
+boot_ICCS <- purrr::map(sapply(all_ICC_and_mods, "[[", 2), ~bootMer(., get_ICC, nsim = 1000))  # get the bootstrap distributions
+all_CIS <- purrr::map(lapply(boot_ICCS, "[[", 2), ~quantile(., c(0.025, 0.975)))  # get the quantiles
+
+
+all_ICC_and_mods$ext[[1]]
+all_ICC_and_mods$con[[1]]
+all_ICC_and_mods$agr[[1]]
+all_ICC_and_mods$neu[[1]]
+all_ICC_and_mods$opn[[1]]
+
+# Extract ICC values (rounded to 2 decimal places)
+icc_values_per <- sapply(all_ICC_and_mods, function(x) round(x[[1]], 2))
+
+# Extract confidence intervals
+ci_lower_per <- sapply(all_CIS, function(x) round(x[1], 2))  # 2.5% quantile
+ci_upper_per <- sapply(all_CIS, function(x) round(x[2], 2))  # 97.5% quantile
+
+# Create a table (data frame)
+icc_table_per <- tibble(
+  Domain = names(icc_values_per),
+  ICC = icc_values_per,
+  CI_Lower = ci_lower_per,
+  CI_Upper = ci_upper_per
+)
+
+# Print table
+print(icc_table_per)
+write.csv(icc_table_per, "Results_icc_big5.csv", row.names = FALSE)
+```
+
+### Diamonds
+
+We estimate Null Models for the situation perceptions, to examine their variability. The DIAMONDS include duty, negativity, sociality, positivity, mating, intellect, adversity, and deception. 
+```{r}
+#names(dat)
+diamonds_list <- list(
+  "duty"= dat$S8I_dut_s_slf,
+  "neg" = dat$S8I_neg_s_slf,
+  "pos" = dat$S8I_pos_s_slf,
+  "mat" = dat$S8I_mat_s_slf,
+  "int" = dat$S8I_int_s_slf,
+  "adv" = dat$S8I_adv_s_slf,
+  "dec" = dat$S8I_dec_s_slf,
+  "soc" = dat$S8I_soc_s_slf)
+
+all_ICC_and_mods_diamonds <- lapply(diamonds_list, FUN = get_model_and_ICC)  # get models and ICCs into lists 
+boot_ICCS_diamonds <- purrr::map(sapply(all_ICC_and_mods_diamonds, "[[", 2), ~bootMer(., get_ICC, nsim = 1000))  # get the bootstrap distributions
+all_CIS_diamonds <- purrr::map(lapply(boot_ICCS_diamonds, "[[", 2), ~quantile(., c(0.025, 0.975)))  # get the quantiles
+
+round(all_ICC_and_mods_diamonds$duty[[1]],2)
+round(all_ICC_and_mods_diamonds$int[[1]],2)
+round(all_ICC_and_mods_diamonds$adv[[1]],2)
+round(all_ICC_and_mods_diamonds$mat[[1]],2)
+round(all_ICC_and_mods_diamonds$pos[[1]],2)
+round(all_ICC_and_mods_diamonds$neg[[1]],2)
+round(all_ICC_and_mods_diamonds$dec[[1]],2)
+round(all_ICC_and_mods_diamonds$soc[[1]],2)
+
+# Extract ICC values (rounded to 2 decimal places)
+icc_values <- sapply(all_ICC_and_mods_diamonds, function(x) round(x[[1]], 2))
+
+# Extract confidence intervals
+ci_lower <- sapply(all_CIS_diamonds, function(x) round(x[1], 2))  # 2.5% quantile
+ci_upper <- sapply(all_CIS_diamonds, function(x) round(x[2], 2))  # 97.5% quantile
+
+# Create a table (data frame)
+icc_table <- tibble(
+  Situation = names(icc_values),
+  ICC = icc_values,
+  CI_Lower = ci_lower,
+  CI_Upper = ci_upper
+)
+
+# Print table
+print(icc_table)
+write.csv(icc_table, "Results_icc_diamonds.csv", row.names = FALSE)
+
+```
+
+# 2. MLM models
+```{r}
+# functions for mlm models
+source("04a_functions_mlm.r")
+```
+
+## List Diamonds
+```{r}
+my_diamonds_WPC <- list(d = dat$S8I_dut_s_slf_wpc,
+                        i = dat$S8I_int_s_slf_wpc, 
+                        a = dat$S8I_adv_s_slf_wpc,
+                        m = dat$S8I_mat_s_slf_wpc, 
+                        o = dat$S8I_pos_s_slf_wpc,
+                        n = dat$S8I_neg_s_slf_wpc, 
+                        de= dat$S8I_dec_s_slf_wpc,
+                        s = dat$S8I_soc_s_slf_wpc)
+
+my_diamonds_wmp_GMC <- list(d = dat$S8I_dut_s_slf_wpm_gmc,
+                            i = dat$S8I_int_s_slf_wpm_gmc, 
+                            a = dat$S8I_adv_s_slf_wpm_gmc,
+                            m = dat$S8I_mat_s_slf_wpm_gmc, 
+                            o = dat$S8I_pos_s_slf_wpm_gmc,
+                            n = dat$S8I_neg_s_slf_wpm_gmc, 
+                            de= dat$S8I_dec_s_slf_wpm_gmc,
+                            s = dat$S8I_soc_s_slf_wpm_gmc)
+
+my.labels <- c("D", "I","A","M","O","N","De","S")
+
+#diam.cor <- as.data.frame(my_diamonds_wmp_GMC)
+#cor.plot(diam.cor)
+```
+
+## Fit model
+```{r}
+#names(dat)
+mods_ext <- call_models_pers(dat$PS_ext_aggr_s_slf, dat$BFI2_ext_aggr_t_gmc, get_ci = FALSE)
+mods_con <- call_models_pers(dat$PS_con_aggr_s_slf, dat$BFI2_con_aggr_t_gmc, get_ci = FALSE)
+mods_agr <- call_models_pers(dat$PS_agr_aggr_s_slf, dat$BFI2_agr_aggr_t_gmc, get_ci = FALSE)
+mods_neu <- call_models_pers(dat$PS_neu_aggr_s_slf, dat$BFI2_neu_aggr_t_gmc, get_ci = FALSE)
+mods_opn <- call_models_pers(dat$PS_opn_aggr_s_slf, dat$BFI2_opn_aggr_t_gmc, get_ci = FALSE)
+```
+
+
+## Best Fitting Model
+```{r}
+get_smallest_model <- function(row) {
+  if (row["model1"] == min(row["model1"], row["model2"], row["model3"])) {
+    return("model1")
+  } else if (row["model2"] == min(row["model1"], row["model2"], row["model3"])) {
+    return("model2")
+  } else {
+    return("model3")
+  }
+}
+```
+
+### Extraversion
+```{r}
+#model with trait
+ext_aic_model1 <- list(d = mods_ext$info_t$d[1], i = mods_ext$info_t$i[1], a = mods_ext$info_t$a[1], m = mods_ext$info_t$m[1], o = mods_ext$info_t$o[1], n = mods_ext$info_t$n[1], de = mods_ext$info_t$de[1], s = mods_ext$info_t$s[1])
+
+#model with fixed effect
+ext_aic_model2 <- list(d = mods_ext$info_f$d[1], i = mods_ext$info_f$i[1], a = mods_ext$info_f$a[1], m = mods_ext$info_f$m[1], o = mods_ext$info_f$o[1], n = mods_ext$info_f$n[1], de = mods_ext$info_f$de[1], s = mods_ext$info_f$s[1])
+
+#model with random
+ext_aic_model3 <- list(d = mods_ext$info_r$d[1], i = mods_ext$info_r$i[1], a = mods_ext$info_r$a[1], m = mods_ext$info_r$m[1], o = mods_ext$info_r$o[1], n = mods_ext$info_r$n[1], de = mods_ext$info_r$de[1], s = mods_ext$info_r$s[1])
+
+comparison_df_ext <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_ext <- data.frame(
+    letter = letter,
+    model1 = ext_aic_model1[[letter]],
+    model2 = ext_aic_model2[[letter]],
+    model3 = ext_aic_model3[[letter]]
+  )
+  comparison_df_ext <- rbind(comparison_df_ext, comparison_result_ext)
+}
+
+comparison_df_ext$smallest_model <- apply(comparison_df_ext[, -1], 1, get_smallest_model)
+print(comparison_df_ext)
+```
+
+### Conscientiousness
+```{r}
+#Conscientiousness
+con_aic_model1 <- list(d = mods_con$info_t$d[1], i = mods_con$info_t$i[1], a = mods_con$info_t$a[1], m = mods_con$info_t$m[1], o = mods_con$info_t$o[1], n = mods_con$info_t$n[1], de = mods_con$info_t$de[1], s = mods_con$info_t$s[1])
+con_aic_model2 <- list(d = mods_con$info_f$d[1], i = mods_con$info_f$i[1], a = mods_con$info_f$a[1], m = mods_con$info_f$m[1], o = mods_con$info_f$o[1], n = mods_con$info_f$n[1], de = mods_con$info_f$de[1], s = mods_con$info_f$s[1])
+con_aic_model3 <- list(d = mods_con$info_r$d[1], i = mods_con$info_r$i[1], a = mods_con$info_r$a[1], m = mods_con$info_r$m[1], o = mods_con$info_r$o[1], n = mods_con$info_r$n[1], de = mods_con$info_r$de[1], s = mods_con$info_r$s[1])
+
+comparison_df_con <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_con <- data.frame(
+    letter = letter,
+    model1 = con_aic_model1[[letter]],
+    model2 = con_aic_model2[[letter]],
+    model3 = con_aic_model3[[letter]]
+  )
+  comparison_df_con <- rbind(comparison_df_con, comparison_result_con)
+}
+comparison_df_con$smallest_model <- apply(comparison_df_con[, -1], 1, get_smallest_model)
+print(comparison_df_con)
+```
+
+### Agreeableness
+```{r}
+#Agreeableness
+agr_aic_model1 <- list(d = mods_agr$info_t$d[1], i = mods_agr$info_t$i[1], a = mods_agr$info_t$a[1], m = mods_agr$info_t$m[1], o = mods_agr$info_t$o[1], n = mods_agr$info_t$n[1], de = mods_agr$info_t$de[1], s = mods_agr$info_t$s[1])
+agr_aic_model2 <- list(d = mods_agr$info_f$d[1], i = mods_agr$info_f$i[1], a = mods_agr$info_f$a[1], m = mods_agr$info_f$m[1], o = mods_agr$info_f$o[1], n = mods_agr$info_f$n[1], de = mods_agr$info_f$de[1], s = mods_agr$info_f$s[1])
+agr_aic_model3 <- list(d = mods_agr$info_r$d[1], i = mods_agr$info_r$i[1], a = mods_agr$info_r$a[1], m = mods_agr$info_r$m[1], o = mods_agr$info_r$o[1], n = mods_agr$info_r$n[1], de = mods_agr$info_r$de[1], s = mods_agr$info_r$s[1])
+
+comparison_df_agr <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_agr <- data.frame(
+    letter = letter,
+    model1 = agr_aic_model1[[letter]],
+    model2 = agr_aic_model2[[letter]],
+    model3 = agr_aic_model3[[letter]]
+  )
+  comparison_df_agr <- rbind(comparison_df_agr, comparison_result_agr)
+}
+comparison_df_agr$smallest_model <- apply(comparison_df_agr[, -1], 1, get_smallest_model)
+print(comparison_df_agr)
+```
+
+### Neuroticism
+```{r}
+#Neuroticism
+neu_aic_model1 <- list(d = mods_neu$info_t$d[1], i = mods_neu$info_t$i[1], a = mods_neu$info_t$a[1], m = mods_neu$info_t$m[1], o = mods_neu$info_t$o[1], n = mods_neu$info_t$n[1], de = mods_neu$info_t$de[1], s = mods_neu$info_t$s[1])
+neu_aic_model2 <- list(d = mods_neu$info_f$d[1], i = mods_neu$info_f$i[1], a = mods_neu$info_f$a[1], m = mods_neu$info_f$m[1], o = mods_neu$info_f$o[1], n = mods_neu$info_f$n[1], de = mods_neu$info_f$de[1], s = mods_neu$info_f$s[1])
+neu_aic_model3 <- list(d = mods_neu$info_r$d[1], i = mods_neu$info_r$i[1], a = mods_neu$info_r$a[1], m = mods_neu$info_r$m[1], o = mods_neu$info_r$o[1], n = mods_neu$info_r$n[1], de = mods_neu$info_r$de[1], s = mods_neu$info_r$s[1])
+
+comparison_df_neu <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_neu <- data.frame(
+    letter = letter,
+    model1 = neu_aic_model1[[letter]],
+    model2 = neu_aic_model2[[letter]],
+    model3 = neu_aic_model3[[letter]]
+  )
+  comparison_df_neu <- rbind(comparison_df_neu, comparison_result_neu)
+}
+comparison_df_neu$smallest_model <- apply(comparison_df_neu[, -1], 1, get_smallest_model)
+print(comparison_df_neu)
+```
+
+### Openness
+```{r}
+# Openness
+opn_aic_model1 <- list(d = mods_opn$info_t$d[1], i = mods_opn$info_t$i[1], a = mods_opn$info_t$a[1], m = mods_opn$info_t$m[1], o = mods_opn$info_t$o[1], n = mods_opn$info_t$n[1], de = mods_opn$info_t$de[1], s = mods_opn$info_t$s[1])
+opn_aic_model2 <- list(d = mods_opn$info_f$d[1], i = mods_opn$info_f$i[1], a = mods_opn$info_f$a[1], m = mods_opn$info_f$m[1], o = mods_opn$info_f$o[1], n = mods_opn$info_f$n[1], de = mods_opn$info_f$de[1], s = mods_opn$info_f$s[1])
+opn_aic_model3 <- list(d = mods_opn$info_r$d[1], i = mods_opn$info_r$i[1], a = mods_opn$info_r$a[1], m = mods_opn$info_r$m[1], o = mods_opn$info_r$o[1], n = mods_opn$info_r$n[1], de = mods_opn$info_r$de[1], s = mods_opn$info_r$s[1])
+
+comparison_df_opn <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_opn <- data.frame(
+    letter = letter,
+    model1 = opn_aic_model1[[letter]],
+    model2 = opn_aic_model2[[letter]],
+    model3 = opn_aic_model3[[letter]]
+  )
+  comparison_df_opn <- rbind(comparison_df_opn, comparison_result_opn)
+}
+comparison_df_opn$smallest_model <- apply(comparison_df_opn[, -1], 1, get_smallest_model)
+print(comparison_df_opn)
+```
+
+_Conclusion:_ For most models, the one with random fits best, however sometimes also the model 2 - no random slopes - fits best. 
+
+# Get Unstandardized Fixed L1 Effects of Within-Person Centered Situation Perceptions on Personality State for Models
+
+```{r}
+# For Model 3
+extract_diam_estimates <- function(model) {
+  estimates <- as.data.frame(model$coefs_random) %>%
+    tibble::rownames_to_column(var = "row_names") %>%
+    filter(startsWith(row_names, "diam_state"))
+  return(estimates)
+}
+#for duty, intellect, positivity, negativity, sociality
+estimates_diam_ext_r <- extract_diam_estimates(mods_ext) %>%
+  filter(grepl("_d|_i|_o|_n|_s", row_names))
+
+#for duty, intellect, positivity, negativity, sociality
+estimates_diam_con_r <- extract_diam_estimates(mods_con) %>%
+  filter(grepl("_d|_i|_o|_n|_s", row_names)) 
+
+#for duty, intellect, adversity, positivity, negativity, sociality
+estimates_diam_agr_r <- extract_diam_estimates(mods_agr) %>%
+  filter(grepl("_d|_i|_a|_o|_n|_s", row_names))
+
+#for duty, intellect, mating, positivity, negativity,deception, sociality
+estimates_diam_neu_r <- extract_diam_estimates(mods_neu) %>%
+  filter(grepl("_d|_i|_m|_o|_n|_s", row_names))
+
+#for duty, intellect, positivity, negativity, sociality
+estimates_diam_opn_r <- extract_diam_estimates(mods_opn) %>%
+  filter(grepl("_d|_i|_o|_n|_s", row_names))
+
+# For Model 2
+extract_diam_estimates_fix <- function(model) {
+  estimates <- as.data.frame(model$coefs_basic_dia_fix) %>%
+    tibble::rownames_to_column(var = "row_names") %>%
+    filter(startsWith(row_names, "diam_state"))
+  return(estimates)
+}
+
+# for adversity, mating, deception
+estimates_diam_ext_f <- extract_diam_estimates_fix(mods_ext) %>%
+  filter(grepl("_a|_m|_de", row_names))
+# for adversity, mating, deception
+estimates_diam_con_f <- extract_diam_estimates_fix(mods_con) %>%
+  filter(grepl("_a|_m|_de", row_names))
+# for mating, deception
+estimates_diam_agr_f <- extract_diam_estimates_fix(mods_agr) %>%
+  filter(grepl("_m|_d", row_names))
+# for adversity
+estimates_diam_neu_f <- extract_diam_estimates_fix(mods_neu) %>%
+  filter(grepl("_a", row_names))
+# for adversity, mating, deception
+estimates_diam_opn_f <- extract_diam_estimates_fix(mods_opn) %>%
+  filter(grepl("_a|_m|_de", row_names))
+```
+
+# Compute Confidence Intervals for Random Models
+```{r}
+compute_cis_95 <- function(model) {
+  # Extract CIs for all DIAMOND state models
+  ci_list <- lapply(model$mods_random, function(mod) {
+    confint_95 <- confint(mod, method = "Wald", level = 0.95)
+    
+    # Convert to dataframe
+    ci_df <- as.data.frame(confint_95)
+    
+    # Extract only DIAMOND-related rows (skip intercepts)
+    ci_df <- ci_df[grep("diam_state", rownames(ci_df)), , drop = FALSE]
+    
+    # Rename columns for clarity
+    colnames(ci_df) <- c("CI_Lower", "CI_Upper")
+    
+    # Round values for cleaner output
+    ci_df <- round(ci_df, 3)
+    
+    return(ci_df)
+  })
+  
+  # Combine all CI data frames & ensure DIAMOND labels remain intact
+  ci_final <- do.call(rbind, ci_list)
+  
+  # Reset row names for clarity
+  ci_final <- tibble::rownames_to_column(ci_final, var = "DIAMOND_State")
+  
+  return(ci_final)
+}
+
+# Compute CIs for each trait
+cis_ext <- compute_cis_95(mods_ext)
+cis_con <- compute_cis_95(mods_con)
+cis_agr <- compute_cis_95(mods_agr)
+cis_neu <- compute_cis_95(mods_neu)
+cis_opn <- compute_cis_95(mods_opn)
+
+```
+
+
+# Compute Confidence Intervals for Fixed Models
+```{r}
+compute_cis_95_f <- function(model) {
+  # Extract CIs for all DIAMOND state models
+  ci_list <- lapply(model$mods_pers_fix, function(mod) {
+    confint_95 <- confint(mod, method = "Wald", level = 0.95)
+    
+    # Convert to dataframe
+    ci_df <- as.data.frame(confint_95)
+    
+    # Extract only DIAMOND-related rows (skip intercepts)
+    ci_df <- ci_df[grep("diam_state", rownames(ci_df)), , drop = FALSE]
+    
+    # Rename columns for clarity
+    colnames(ci_df) <- c("CI_Lower", "CI_Upper")
+    
+    # Round values for cleaner output
+    ci_df <- round(ci_df, 3)
+    
+    return(ci_df)
+  })
+  
+  # Combine all CI data frames & ensure DIAMOND labels remain intact
+  ci_final <- do.call(rbind, ci_list)
+  
+  # Reset row names for clarity
+  ci_final <- tibble::rownames_to_column(ci_final, var = "DIAMOND_State")
+  
+  return(ci_final)
+}
+
+# Compute CIs for each trait
+cis_ext_f <- compute_cis_95_f(mods_ext)
+cis_con_f <- compute_cis_95_f(mods_con)
+cis_agr_f <- compute_cis_95_f(mods_agr)
+cis_neu_f <- compute_cis_95_f(mods_neu)
+cis_opn_f <- compute_cis_95_f(mods_opn)
+```
+
+
+# Adjust p-value for exploratory analyses
+```{r}
+# SOCILALITY - 3 exploratory analyses - for neuroticism, conscientiousness and agreeablesness
+# DUTY- 1 exploratory analyses - for neuroticism
+
+
+# Function to adjust p-values using Holm correction and compute adjusted CIs
+adjust_pvalues_and_cis <- function(df) {
+  df <- df %>%
+    mutate(
+      p_adjusted = p.adjust(Pr...t.., method = "holm"),  # Holm correction
+      z_adj = ifelse(p_adjusted == 0, qnorm(0.999999), qnorm(1 - (p_adjusted / 2))),  # Avoid Inf
+      CI_Lower_Adj = Estimate - z_adj * Std..Error,  # Adjusted CI lower
+      CI_Upper_Adj = Estimate + z_adj * Std..Error   # Adjusted CI upper
+    )
+  
+  return(df %>% select(row_names, Estimate, Std..Error, Pr...t.., p_adjusted, CI_Lower_Adj, CI_Upper_Adj))
+}
+
+# Apply Holm correction for each Big Five model (adjusting for k = 8 tests)
+adjusted_estimates_con <- adjust_pvalues_and_cis(estimates_diam_con_r)  # Conscientiousness
+adjusted_estimates_agr <- adjust_pvalues_and_cis(estimates_diam_agr_r)  # Agreeableness
+adjusted_estimates_neu <- adjust_pvalues_and_cis(estimates_diam_neu_r)  # Neuroticism
+
+# Display the adjusted results
+print(adjusted_estimates_con)
+print(adjusted_estimates_agr)
+print(adjusted_estimates_neu)
+
+
+#Confidence Intervals for Exporatory Analyses should be 90%
+compute_cis_90 <- function(model) {
+  # Extract CIs for all DIAMOND state models
+  ci_list <- lapply(model$mods_random, function(mod) {
+    confint_90 <- confint(mod, method = "Wald", level = 0.90)
+    
+    # Convert to dataframe
+    ci_df <- as.data.frame(confint_90)
+    
+    # Extract only DIAMOND-related rows (skip intercepts)
+    ci_df <- ci_df[grep("diam_state", rownames(ci_df)), , drop = FALSE]
+    
+    # Rename columns for clarity
+    colnames(ci_df) <- c("CI_Lower", "CI_Upper")
+    
+    # Round values for cleaner output
+    ci_df <- round(ci_df, 3)
+    
+    return(ci_df)
+  })
+  
+  # Combine all CI data frames & ensure DIAMOND labels remain intact
+  ci_final <- do.call(rbind, ci_list)
+  
+  # Reset row names for clarity
+  ci_final <- tibble::rownames_to_column(ci_final, var = "DIAMOND_State")
+  
+  return(ci_final)
+}
+
+# Compute CIs for each trait
+cis_ext <- compute_cis_90(mods_ext)
+cis_con <- compute_cis_90(mods_con)
+cis_agr <- compute_cis_90(mods_agr)
+cis_neu <- compute_cis_90(mods_neu)
+cis_opn <- compute_cis_90(mods_opn)
+
+```
+
+
+# ADDITIONAL ANALYSES
+
+## Control for Other Situation Perceptions
+
+```{r}
+#Extraversion
+names(dat)
+model_ext_diam_control <- lmerTest::lmer(PS_ext_aggr_s_slf ~ 1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc + BFI2_ext_aggr_t_gmc + S8I_dut_s_slf_wpm_gmc  + S8I_int_s_slf_wpm_gmc + S8I_adv_s_slf_wpm_gmc + S8I_mat_s_slf_wpm_gmc+ S8I_pos_s_slf_wpm_gmc + S8I_neg_s_slf_wpm_gmc + S8I_dec_s_slf_wpm_gmc + S8I_soc_s_slf_wpm_gmc + (1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc |groupID / ID) , dat, REML = F, control=lmerControl(optimizer="bobyqa")) 
+
+#control = lmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 1000)))
+
+summary_rounded_ext_all <- round(summary(model_ext_diam_control)$coefficients, 3)
+print(summary_rounded_ext_all)
+
+confint_rounded_e <- round(confint(model_ext_diam_control, method = "Wald"), 3)
+print(confint_rounded_e)
+
+
+#Conscientiousness
+model_con_diam_control <- lmerTest::lmer(PS_con_aggr_s_slf ~ 1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc + BFI2_con_aggr_t_gmc + S8I_dut_s_slf_wpm_gmc  + S8I_int_s_slf_wpm_gmc + S8I_adv_s_slf_wpm_gmc + S8I_mat_s_slf_wpm_gmc+ S8I_pos_s_slf_wpm_gmc + S8I_neg_s_slf_wpm_gmc + S8I_dec_s_slf_wpm_gmc + S8I_soc_s_slf_wpm_gmc + (1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc |groupID / ID) , dat, REML = F, control=lmerControl(optimizer="bobyqa")) 
+
+#control = lmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 1000)))
+
+summary_rounded_con_all <- round(summary(model_con_diam_control)$coefficients, 3)
+print(summary_rounded_con_all)
+
+confint_rounded_c <- round(confint(model_con_diam_control, method = "Wald"), 3)
+print(confint_rounded_c)
+
+# Agreeableness
+model_agr_diam_control <- lmerTest::lmer(PS_agr_aggr_s_slf ~ 1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc + BFI2_agr_aggr_t_gmc + S8I_dut_s_slf_wpm_gmc  + S8I_int_s_slf_wpm_gmc + S8I_adv_s_slf_wpm_gmc + S8I_mat_s_slf_wpm_gmc+ S8I_pos_s_slf_wpm_gmc + S8I_neg_s_slf_wpm_gmc + S8I_dec_s_slf_wpm_gmc + S8I_soc_s_slf_wpm_gmc + (1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc |groupID / ID) , dat, REML = F, control=lmerControl(optimizer="bobyqa")) 
+
+#control = lmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 1000)))
+
+summary_rounded_agr_all <- round(summary(model_agr_diam_control)$coefficients, 3)
+print(summary_rounded_agr_all)
+
+confint_rounded_a <- round(confint(model_agr_diam_control, method = "Wald"), 3)
+print(confint_rounded_a)
+
+#Neuroticism
+model_neu_diam_control <- lmerTest::lmer(PS_neu_aggr_s_slf ~ 1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc + BFI2_neu_aggr_t_gmc + S8I_dut_s_slf_wpm_gmc  + S8I_int_s_slf_wpm_gmc + S8I_adv_s_slf_wpm_gmc + S8I_mat_s_slf_wpm_gmc+ S8I_pos_s_slf_wpm_gmc + S8I_neg_s_slf_wpm_gmc + S8I_dec_s_slf_wpm_gmc + S8I_soc_s_slf_wpm_gmc + (1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc |groupID / ID) , dat, REML = F, control=lmerControl(optimizer="bobyqa")) 
+
+#control = lmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 1000)))
+
+summary_rounded_neu_all <- round(summary(model_neu_diam_control)$coefficients, 3)
+print(summary_rounded_neu_all)
+
+confint_rounded_n <- round(confint(model_neu_diam_control, method = "Wald"), 3)
+print(confint_rounded_n)
+
+#Openness
+model_opn_diam_control <- lmerTest::lmer(PS_opn_aggr_s_slf ~ 1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc + BFI2_opn_aggr_t_gmc + S8I_dut_s_slf_wpm_gmc  + S8I_int_s_slf_wpm_gmc + S8I_adv_s_slf_wpm_gmc + S8I_mat_s_slf_wpm_gmc+ S8I_pos_s_slf_wpm_gmc + S8I_neg_s_slf_wpm_gmc + S8I_dec_s_slf_wpm_gmc + S8I_soc_s_slf_wpm_gmc + (1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc |groupID / ID) , dat, REML = F, control=lmerControl(optimizer="bobyqa")) 
+
+#control = lmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 1000)))
+
+summary_rounded_opn_all <- round(summary(model_opn_diam_control)$coefficients, 3)
+print(summary_rounded_opn_all)
+
+confint_rounded_o <- round(confint(model_opn_diam_control, method = "Wald"), 3)
+print(confint_rounded_o)
+```
+
+# Spaghetti plots (Models IV Situation Perception Random)
+```{r}
+create_and_save_spaghetti_plots <- function(data, mods_list, output_dir = "./plots") {
+  # Create output directory if it doesn't exist
+  if (!dir.exists(output_dir)) {
+    dir.create(output_dir, recursive = TRUE)
+  }
+  
+  # Define DIAMONDS variables
+  diamonds_vars <- c(
+    "S8I_dut_s_slf_wpc" = "Duty",
+    "S8I_int_s_slf_wpc" = "Intellect",
+    "S8I_adv_s_slf_wpc" = "Adversity",
+    "S8I_mat_s_slf_wpc" = "Mating",
+    "S8I_pos_s_slf_wpc" = "Positivity",
+    "S8I_neg_s_slf_wpc" = "Negativity",
+    "S8I_dec_s_slf_wpc" = "Deception",
+    "S8I_soc_s_slf_wpc" = "Sociality"
+  )
+  
+  # Define Big Five variables and their models
+  big_five <- list(
+    "Extraversion" = list(
+      state_var = "PS_ext_aggr_s_slf",
+      mods = mods_list$ext$mods_random
+    ),
+    "Conscientiousness" = list(
+      state_var = "PS_con_aggr_s_slf",
+      mods = mods_list$con$mods_random
+    ),
+    "Agreeableness" = list(
+      state_var = "PS_agr_aggr_s_slf",
+      mods = mods_list$agr$mods_random
+    ),
+    "Neuroticism" = list(
+      state_var = "PS_neu_aggr_s_slf",
+      mods = mods_list$neu$mods_random
+    ),
+    "Openness" = list(
+      state_var = "PS_opn_aggr_s_slf",
+      mods = mods_list$opn$mods_random
+    )
+  )
+  
+  # Loop through all combinations
+  for (trait_name in names(big_five)) {
+    trait_info <- big_five[[trait_name]]
+    state_var <- trait_info$state_var
+    mods <- trait_info$mods
+    
+    # Extract random coefficients for each model
+    coefs_list <- purrr::map(mods, ~coef(.)$ID)
+    rand_coefs_list <- purrr::map(coefs_list, ~.[c(1,3)])
+    
+    # Create plots for each DIAMONDS variable
+    for (i in seq_along(diamonds_vars)) {
+      diamond_var <- names(diamonds_vars)[i]
+      diamond_label <- diamonds_vars[i]
+      
+      # Create plot
+      plot <- ggplot(data, aes_string(x = diamond_var, y = state_var, color = "as.factor(ID)")) + 
+        geom_smooth(method = lm, linewidth = 0.4, na.rm = TRUE, alpha = 0.001) + 
+        geom_abline(aes(slope = mean(rand_coefs_list[[i]]$diam_state), 
+                        intercept = mean(rand_coefs_list[[i]]$`(Intercept)`)), 
+                    linewidth = 1) +
+        scale_y_continuous(limits = c(0, 8)) + 
+        scale_x_continuous(limits = c(-6, 6)) + 
+        theme_minimal() +
+        theme(legend.position = "none") +
+        scale_fill_brewer(palette = "Set1") + 
+        labs(x = paste("Perceived", diamond_label), 
+             y = paste(trait_name, "States"),
+             title = paste(trait_name, "x", diamond_label))
+      
+      # Save plot
+      filename <- file.path(output_dir, paste0(trait_name, "_", diamond_label, ".png"))
+      ggsave(filename, plot, width = 5, height = 7, dpi = 300)
+      
+      # Print progress
+      cat("Saved:", filename, "\n")
+    }
+  }
+  
+  cat("All plots saved to", output_dir, "\n")
+}
+
+# Usage example:
+# First, organize your models into a list structure
+all_mods <- list(
+  ext = mods_ext,
+  con = mods_con,
+  agr = mods_agr,
+  neu = mods_neu,
+  opn = mods_opn
+)
+
+# Then call the function
+create_and_save_spaghetti_plots(dat, all_mods, output_dir = "./spaghetti_plots_random_exp")
+```
+

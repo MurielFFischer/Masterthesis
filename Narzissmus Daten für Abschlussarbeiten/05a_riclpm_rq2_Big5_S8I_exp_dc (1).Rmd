@@ -1,0 +1,722 @@
+---
+title: "Random Intercept Cross-Lagged Panel Models - Pre- and Post-State"
+output:
+  html_document:
+    code_folding: hide
+    number_sections: yes
+    toc: yes
+    toc_float: 
+      collapsed: false 
+editor_options: 
+  chunk_output_type: console
+---
+# Preparation
+This code only includes the pre- and post-assessments of the experimental data
+## Load packages
+```{r, results= 'hide', message = FALSE, warning = FALSE}
+library(lavaan)
+library(dplyr)
+library(tidyr)
+```
+
+## Prepare Data
+```{r, results= 'hide', message = FALSE, warning = FALSE}
+#set wd
+#path <- ""
+setwd(path)
+
+#read in data
+dat <- read.csv("dat_s_experiment.csv") 
+#bring the data in the right format for analysis
+data <- dat %>%
+  dplyr::select(ID, session, session_time, groupID, S8I_dut_s_slf:S8I_soc_s_slf,PS_ext_aggr_s_slf:PS_opn_aggr_s_slf) %>% 
+  unite(session_combined, session, session_time, sep = "") %>% 
+  tidyr::pivot_wider(names_from = session_combined, values_from = c(contains("_aggr_"), starts_with("S8I_")), names_sep = "_") %>%  
+  ungroup()
+
+#source models
+source("05a_models_riclpm_exp_dc.R")
+
+# List of S8I variables
+S8I_variables <- c(d = "S8I_dut_s_slf", 
+                   i = "S8I_int_s_slf",
+                   a = "S8I_adv_s_slf",
+                   m = "S8I_mat_s_slf",
+                   o = "S8I_pos_s_slf",
+                   n = "S8I_neg_s_slf",
+                   de ="S8I_dec_s_slf",
+                   s = "S8I_soc_s_slf")
+```
+
+# Correlations
+
+```{r}
+# Big Fives States
+ext_cor <- data %>%
+  dplyr::select(dplyr::contains("PS_ext"), dplyr::contains("S8I_pos")) %>%
+  cor(., use = "pairwise.complete.obs")
+con_cor <- data %>%
+  dplyr::select(dplyr::contains("PS_con")) %>%
+  cor(., use = "pairwise.complete.obs")
+agr_cor <- data %>%
+  dplyr::select(dplyr::contains("PS_agr")) %>%
+  cor(., use = "pairwise.complete.obs")
+neu_cor <- data %>%
+  dplyr::select(dplyr::contains("PS_neu"), dplyr::contains("S8I_pos")) %>%
+  cor(., use = "pairwise.complete.obs") 
+opn_cor <- data %>%
+  dplyr::select(dplyr::contains("PS_opn")) %>%
+  cor(., use = "pairwise.complete.obs")
+
+# Situation Perceptions
+dut_cor <- data %>%
+  dplyr::select(dplyr::contains("S8I_dut")) %>%
+  cor(., use = "pairwise.complete.obs")
+int_cor <- data %>%
+  dplyr::select(dplyr::contains("S8I_int")) %>%
+  cor(., use = "pairwise.complete.obs")
+adv_cor <- data %>%
+  dplyr::select(dplyr::contains("S8I_adv")) %>%
+  cor(., use = "pairwise.complete.obs")
+mat_cor <- data %>%
+  dplyr::select(dplyr::contains("S8I_mat")) %>%
+  cor(., use = "pairwise.complete.obs")
+pos_cor <- data %>%
+  dplyr::select(dplyr::contains("S8I_pos")) %>%
+  cor(., use = "pairwise.complete.obs")
+neg_cor <- data %>%
+  dplyr::select(dplyr::contains("S8I_neg")) %>%
+  cor(., use = "pairwise.complete.obs")
+dec_cor <- data %>%
+  dplyr::select(dplyr::contains("S8I_dec")) %>%
+  cor(., use = "pairwise.complete.obs")
+soc_cor <- data %>%
+  dplyr::select(dplyr::contains("S8I_soc")) %>%
+  cor(., use = "pairwise.complete.obs")
+```
+
+## Pre-information
+
+All models that fitted best are fixed the same across all sessions and have a single cross-effects
+
+*n11* auto-regressive of personality state (minutes apart)
+*n12* cross-effect of situation perception on personality state (minutes apart)
+*n13* auto-regressive of personality state across (week apart)
+*n14* cross-effect of situation perception on personality state (week apart)
+
+*n21* cross-effect of personality state on situation perception (minutes apart)
+*n22* auto-regressive of situation perception (minutes apart)
+*n23* cross-effect of personality state on situation perception (week apart)
+*n24* auto-regressive of situation perception (week apart)
+
+
+# Extraversion
+
+```{r, message = FALSE, warning = FALSE}
+# List of models to iterate over
+models_e <- list(
+  model_dc_e = model_dc_e,
+  model_dc_e_m = model_dc_e_m
+)
+
+# Lists to store results and fit objects for each model
+all_results_e <- list()
+all_fit_objects_e <- list()
+all_mod_indices_e <- list()
+
+# Loop through each model
+for (model_name in names(models_e)) {
+  
+  # Create lists to store results for the current model
+  results_list <- list()
+  fit_objects <- list()
+  
+  # Loop through each abbreviation and variable name pair
+  for (abbreviation in names(S8I_variables)) {
+    
+    # Get the corresponding S8I variable name
+    variable <- S8I_variables[[abbreviation]]
+    
+    # Replace "diam_state" in the model with the current variable
+    current_model <- gsub("diam_state", variable, models_e[[model_name]])
+    
+    # Fit the model
+    fit <- lavaan::lavaan(current_model, missing = "ML", 
+                          meanstructure = TRUE, int.ov.free = TRUE, 
+                          data = data, cluster = "groupID")
+    
+    # Store the fit object and results
+    fit_objects[[abbreviation]] <- fit
+    results_list[[abbreviation]] <- summary(fit, fit.measures = TRUE, standardized = TRUE)
+  }
+  
+  # Store the results in the main lists with meaningful names
+  all_results_e[[model_name]] <- results_list
+  all_fit_objects_e[[model_name]] <- fit_objects
+  all_mod_indices_e[[model_name]] <- lapply(fit_objects, function(fit) lavaan::modindices(fit, sort = TRUE))
+}
+
+#all_results_e$model_dc_e$a
+#all_mod_indices_e$model_dc_e$a
+
+# ------ BIC COMPARISON ------
+# Create an empty data frame to store results
+bic_comparison_results_e <- data.frame(letter = character(), best_model = character(), stringsAsFactors = FALSE)
+
+# Loop through each letter
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  
+  # Extract BIC values for all models
+  bic_values <- sapply(names(all_results_e), function(model_name) {
+    if (!is.null(all_results_e[[model_name]][[letter]]$fit[["bic"]])) {
+      return(all_results_e[[model_name]][[letter]]$fit[["bic"]])
+    } else {
+      return(NA)  # If model-letter combination doesn't exist
+    }
+  })
+  
+  # Ensure valid comparison
+  if (all(is.na(bic_values))) {
+    best_model <- "None"  # Assign "None" if no valid BIC values exist
+  } else {
+    best_model <- names(which.min(bic_values))
+  }
+  
+  # Store results
+  bic_comparison_results_e <- rbind(bic_comparison_results_e, data.frame(
+    letter = letter,
+    best_model = best_model,
+    stringsAsFactors = FALSE
+  ))
+}
+
+# Print final comparison table
+print(bic_comparison_results_e)
+```
+
+### Duty
+```{r, message = FALSE, warning = FALSE}
+all_results_e$model_dc_e$d
+```
+
+### Intellect
+```{r, message = FALSE, warning = FALSE}
+all_results_e$model_dc_e$i
+```
+
+### Adversity
+```{r, message = FALSE, warning = FALSE}
+all_results_e$model_dc_e$a
+```
+
+### Mating
+```{r, message = FALSE, warning = FALSE}
+all_results_e$model_dc_e$m
+```
+
+### Positivity
+```{r, message = FALSE, warning = FALSE}
+all_results_e$model_dc_e$o
+```
+
+### Negativity
+```{r, message = FALSE, warning = FALSE}
+all_results_e$model_dc_e$n
+```
+
+### Deception
+```{r, message = FALSE, warning = FALSE}
+all_results_e$model_dc_e$de
+```
+
+### Sociality
+```{r, message = FALSE, warning = FALSE}
+all_results_e$model_dc_e$s
+```
+
+# Conscientiousness
+```{r, message = FALSE, warning = FALSE}
+# List of models to iterate over
+models_c <- list(
+  model_dc_c = model_dc_c,
+  model_dc_c_m = model_dc_c_m
+)
+
+# Lists to store results and fit objects for each model
+all_results_c <- list()
+all_fit_objects_c <- list()
+all_mod_indices_c <- list()
+
+# Loop through each model
+for (model_name in names(models_c)) {
+  
+  # Create lists to store results for the current model
+  results_list <- list()
+  fit_objects <- list()
+  
+  # Loop through each abbreviation and variable name pair
+  for (abbreviation in names(S8I_variables)) {
+    
+    # Get the corresponding S8I variable name
+    variable <- S8I_variables[[abbreviation]]
+    
+    # Replace "diam_state" in the model with the current variable
+    current_model <- gsub("diam_state", variable, models_c[[model_name]])
+    
+    # Fit the model
+    fit <- lavaan::lavaan(current_model, missing = "ML", 
+                          meanstructure = TRUE, int.ov.free = TRUE, 
+                          data = data, cluster = "groupID")
+    
+    # Store the fit object and results
+    fit_objects[[abbreviation]] <- fit
+    results_list[[abbreviation]] <- summary(fit, fit.measures = TRUE, standardized = TRUE)
+  }
+  
+  # Store the results in the main lists with meaningful names
+  all_results_c[[model_name]] <- results_list
+  all_fit_objects_c[[model_name]] <- fit_objects
+  all_mod_indices_c[[model_name]] <- lapply(fit_objects, function(fit) lavaan::modindices(fit, sort = TRUE))
+}
+
+# ------ BIC COMPARISON ------
+# Create an empty data frame to store results
+bic_comparison_results_c <- data.frame(letter = character(), best_model = character(), stringsAsFactors = FALSE)
+
+# Loop through each letter
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  
+  # Extract BIC values for all models
+  bic_values <- sapply(names(all_results_c), function(model_name) {
+    if (!is.null(all_results_c[[model_name]][[letter]]$fit[["bic"]])) {
+      return(all_results_c[[model_name]][[letter]]$fit[["bic"]])
+    } else {
+      return(NA)  # If model-letter combination doesn't exist
+    }
+  })
+  
+  # Ensure valid comparison
+  if (all(is.na(bic_values))) {
+    best_model <- "None"  # Assign "None" if no valid BIC values exist
+  } else {
+    best_model <- names(which.min(bic_values))
+  }
+  
+  # Store results
+  bic_comparison_results_c <- rbind(bic_comparison_results_c, data.frame(
+    letter = letter,
+    best_model = best_model,
+    stringsAsFactors = FALSE
+  ))
+}
+
+# Print final comparison table
+print(bic_comparison_results_c)
+```
+
+
+### Duty
+```{r, message = FALSE, warning = FALSE}
+all_results_c$model_dc_c$d
+```
+
+### Intellect
+```{r, message = FALSE, warning = FALSE}
+all_results_c$model_dc_c$i
+```
+
+### Adversity
+```{r, message = FALSE, warning = FALSE}
+all_results_c$model_dc_c$a
+```
+
+### Mating
+```{r, message = FALSE, warning = FALSE}
+all_results_c$model_dc_c$m
+```
+
+### Positivity
+```{r, message = FALSE, warning = FALSE}
+all_results_c$model_dc_c$o
+```
+
+### Negativity
+```{r, message = FALSE, warning = FALSE}
+all_results_c$model_dc_c$n
+```
+
+### Deception
+```{r, message = FALSE, warning = FALSE}
+all_results_c$model_dc_c$de
+```
+
+### Sociality
+```{r, message = FALSE, warning = FALSE}
+all_results_c$model_dc_c$s
+```
+
+
+
+# Agreeableness
+```{r, message = FALSE, warning = FALSE}
+# List of models to iterate over (specific to _a models)
+models_a <- list(
+  model_dc_a = model_dc_a,
+  model_dc_a_m = model_dc_a_m
+)
+
+# Lists to store results and fit objects for each model
+all_results_a <- list()
+all_fit_objects_a <- list()
+all_mod_indices_a <- list()
+
+# Loop through each model
+for (model_name in names(models_a)) {
+  
+  # Create lists to store results for the current model
+  results_list <- list()
+  fit_objects <- list()
+  
+  # Loop through each abbreviation and variable name pair
+  for (abbreviation in names(S8I_variables)) {
+    
+    # Get the corresponding S8I variable name
+    variable <- S8I_variables[[abbreviation]]
+    
+    # Replace "diam_state" in the model with the current variable
+    current_model <- gsub("diam_state", variable, models_a[[model_name]])
+    
+    # Fit the model
+    fit <- lavaan::lavaan(current_model, missing = "ML", 
+                          meanstructure = TRUE, int.ov.free = TRUE, 
+                          data = data, cluster = "groupID")
+    
+    # Store the fit object and results
+    fit_objects[[abbreviation]] <- fit
+    results_list[[abbreviation]] <- summary(fit, fit.measures = TRUE, standardized = TRUE)
+  }
+  
+  # Store the results in the main lists with meaningful names
+  all_results_a[[model_name]] <- results_list
+  all_fit_objects_a[[model_name]] <- fit_objects
+  all_mod_indices_a[[model_name]] <- lapply(fit_objects, function(fit) lavaan::modindices(fit, sort = TRUE))
+}
+
+# Create an empty data frame to store results
+bic_comparison_results_a <- data.frame(letter = character(), best_model = character(), stringsAsFactors = FALSE)
+
+# Loop through each letter
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  
+  # Extract BIC values for all models
+  bic_values <- sapply(names(all_results_a), function(model_name) {
+    if (!is.null(all_results_a[[model_name]][[letter]]$fit[["bic"]])) {
+      return(all_results_a[[model_name]][[letter]]$fit[["bic"]])
+    } else {
+      return(NA)  # If model-letter combination doesn't exist
+    }
+  })
+  
+  # Ensure valid comparison
+  if (all(is.na(bic_values))) {
+    best_model <- "None"  # Assign "None" if no valid BIC values exist
+  } else {
+    best_model <- names(which.min(bic_values))
+  }
+  
+  # Store results
+  bic_comparison_results_a <- rbind(bic_comparison_results_a, data.frame(
+    letter = letter,
+    best_model = best_model,
+    stringsAsFactors = FALSE
+  ))
+}
+
+# Print final comparison table
+print(bic_comparison_results_a)
+```
+
+
+### Duty
+```{r, message = FALSE, warning = FALSE}
+all_results_a$model_dc_a$d
+```
+
+### Intellect
+```{r, message = FALSE, warning = FALSE}
+all_results_a$model_dc_a$i
+```
+
+### Adversity
+```{r, message = FALSE, warning = FALSE}
+all_results_a$model_dc_a$a
+```
+
+### Mating
+```{r, message = FALSE, warning = FALSE}
+all_results_a$model_dc_a$m
+```
+
+### Positivity
+```{r, message = FALSE, warning = FALSE}
+all_results_a$model_dc_a$o
+```
+
+### Negativity
+```{r, message = FALSE, warning = FALSE}
+all_results_a$model_dc_a$n
+```
+
+### Deception
+```{r, message = FALSE, warning = FALSE}
+all_results_a$model_dc_a$de
+```
+
+### Sociality
+```{r, message = FALSE, warning = FALSE}
+all_results_a$model_dc_a$s
+```
+
+
+# Neuroticism 
+```{r, message = FALSE, warning = FALSE}
+# List of models to iterate over (specific to _n models)
+models_n <- list(
+  model_dc_n = model_dc_n,
+  model_dc_n_m = model_dc_n_m
+)
+
+# Lists to store results and fit objects for each model
+all_results_n <- list()
+all_fit_objects_n <- list()
+all_mod_indices_n <- list()
+
+# Loop through each model
+for (model_name in names(models_n)) {
+  
+  # Create lists to store results for the current model
+  results_list <- list()
+  fit_objects <- list()
+  
+  # Loop through each abbreviation and variable name pair
+  for (abbreviation in names(S8I_variables)) {
+    
+    # Get the corresponding S8I variable name
+    variable <- S8I_variables[[abbreviation]]
+    
+    # Replace "diam_state" in the model with the current variable
+    current_model <- gsub("diam_state", variable, models_n[[model_name]])
+    
+    # Fit the model
+    fit <- lavaan::lavaan(current_model, missing = "ML", 
+                          meanstructure = TRUE, int.ov.free = TRUE, 
+                          data = data, cluster = "groupID")
+    
+    # Store the fit object and results
+    fit_objects[[abbreviation]] <- fit
+    results_list[[abbreviation]] <- summary(fit, fit.measures = TRUE, standardized = TRUE)
+  }
+  
+  # Store the results in the main lists with meaningful names
+  all_results_n[[model_name]] <- results_list
+  all_fit_objects_n[[model_name]] <- fit_objects
+  all_mod_indices_n[[model_name]] <- lapply(fit_objects, function(fit) lavaan::modindices(fit, sort = TRUE))
+}
+
+# Create an empty data frame to store results
+bic_comparison_results_n <- data.frame(letter = character(), best_model = character(), stringsAsFactors = FALSE)
+
+# Loop through each letter
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  
+  # Extract BIC values for all models
+  bic_values <- sapply(names(all_results_n), function(model_name) {
+    if (!is.null(all_results_n[[model_name]][[letter]]$fit[["bic"]])) {
+      return(all_results_n[[model_name]][[letter]]$fit[["bic"]])
+    } else {
+      return(NA)  # If model-letter combination doesn't exist
+    }
+  })
+  
+  # Ensure valid comparison
+  if (all(is.na(bic_values))) {
+    best_model <- "None"  # Assign "None" if no valid BIC values exist
+  } else {
+    best_model <- names(which.min(bic_values))
+  }
+  
+  # Store results
+  bic_comparison_results_n <- rbind(bic_comparison_results_n, data.frame(
+    letter = letter,
+    best_model = best_model,
+    stringsAsFactors = FALSE
+  ))
+}
+
+# Print final comparison table
+print(bic_comparison_results_n)
+```
+
+
+### Duty
+```{r, message = FALSE, warning = FALSE}
+all_results_n$model_dc_n$d
+```
+
+### Intellect
+```{r, message = FALSE, warning = FALSE}
+all_results_n$model_dc_n$i
+```
+
+### Adversity
+```{r, message = FALSE, warning = FALSE}
+all_results_n$model_dc_n$a
+```
+
+### Mating
+```{r, message = FALSE, warning = FALSE}
+all_results_n$model_dc_n$m
+```
+
+### Positivity
+```{r, message = FALSE, warning = FALSE}
+all_results_n$model_dc_n$o
+```
+
+### Negativity
+```{r, message = FALSE, warning = FALSE}
+all_results_n$model_dc_n$n
+```
+
+### Deception
+```{r, message = FALSE, warning = FALSE}
+all_results_n$model_dc_n$de
+```
+
+### Sociality
+```{r, message = FALSE, warning = FALSE}
+all_results_n$model_dc_n$s
+```
+
+
+# Openness
+```{r, message = FALSE, warning = FALSE}
+# List of models to iterate over (specific to _o models)
+models_o <- list(
+  model_dc_o = model_dc_o,
+  model_dc_o_m = model_dc_o_m
+)
+
+# Lists to store results and fit objects for each model
+all_results_o <- list()
+all_fit_objects_o <- list()
+all_mod_indices_o <- list()
+
+# Loop through each model
+for (model_name in names(models_o)) {
+  
+  # Create lists to store results for the current model
+  results_list <- list()
+  fit_objects <- list()
+  
+  # Loop through each abbreviation and variable name pair
+  for (abbreviation in names(S8I_variables)) {
+    
+    # Get the corresponding S8I variable name
+    variable <- S8I_variables[[abbreviation]]
+    
+    # Replace "diam_state" in the model with the current variable
+    current_model <- gsub("diam_state", variable, models_o[[model_name]])
+    
+    # Fit the model
+    fit <- lavaan::lavaan(current_model, missing = "ML", 
+                          meanstructure = TRUE, int.ov.free = TRUE, 
+                          data = data, cluster = "groupID")
+    
+    # Store the fit object and results
+    fit_objects[[abbreviation]] <- fit
+    results_list[[abbreviation]] <- summary(fit, fit.measures = TRUE, standardized = TRUE)
+  }
+  
+  # Store the results in the main lists with meaningful names
+  all_results_o[[model_name]] <- results_list
+  all_fit_objects_o[[model_name]] <- fit_objects
+  all_mod_indices_o[[model_name]] <- lapply(fit_objects, function(fit) lavaan::modindices(fit, sort = TRUE))
+}
+
+# Create an empty data frame to store results
+bic_comparison_results_o <- data.frame(letter = character(), best_model = character(), stringsAsFactors = FALSE)
+
+# Loop through each letter
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  
+  # Extract BIC values for all models
+  bic_values <- sapply(names(all_results_o), function(model_name) {
+    if (!is.null(all_results_o[[model_name]][[letter]]$fit[["bic"]])) {
+      return(all_results_o[[model_name]][[letter]]$fit[["bic"]])
+    } else {
+      return(NA)  # If model-letter combination doesn't exist
+    }
+  })
+  
+  # Ensure valid comparison
+  if (all(is.na(bic_values))) {
+    best_model <- "None"  # Assign "None" if no valid BIC values exist
+  } else {
+    best_model <- names(which.min(bic_values))
+  }
+  
+  # Store results
+  bic_comparison_results_o <- rbind(bic_comparison_results_o, data.frame(
+    letter = letter,
+    best_model = best_model,
+    stringsAsFactors = FALSE
+  ))
+}
+
+# Print final comparison table
+print(bic_comparison_results_o)
+```
+
+
+### Duty
+```{r, message = FALSE, warning = FALSE}
+all_results_o$model_dc_o$d
+```
+
+### Intellect
+```{r, message = FALSE, warning = FALSE}
+all_results_o$model_dc_o$i
+```
+
+### Adversity
+```{r, message = FALSE, warning = FALSE}
+all_results_o$model_dc_o$a
+```
+
+### Mating
+```{r, message = FALSE, warning = FALSE}
+all_results_o$model_dc_o$m
+```
+
+### Positivity
+```{r, message = FALSE, warning = FALSE}
+all_results_o$model_dc_o$o
+```
+
+### Negativity
+```{r, message = FALSE, warning = FALSE}
+all_results_o$model_dc_o$n
+```
+
+### Deception
+```{r, message = FALSE, warning = FALSE}
+all_results_o$model_dc_o$de
+```
+
+### Sociality
+```{r, message = FALSE, warning = FALSE}
+all_results_o$model_dc_o$s
+```
+
+
