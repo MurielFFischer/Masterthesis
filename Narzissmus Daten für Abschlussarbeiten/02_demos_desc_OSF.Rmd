@@ -1,0 +1,556 @@
+---
+title: "02_Demographics"
+output:
+  html_document:
+    code_folding: hide
+    number_sections: yes
+    toc: yes
+    toc_float: 
+      collapsed: false 
+editor_options: 
+  chunk_output_type: console
+---
+# packages
+```{r}
+library(dplyr)
+library(tidyverse)
+library(ggplot2)
+library(psych)
+library(lme4)
+library(MBESS)
+library(purrr)
+library(kableExtra)
+library(pander)
+library(devtools)
+library(knitr)
+library(lsr)
+#devtools::install_github("kthorstmann/horst")
+```
+# load in data
+```{r}
+#set working directory
+setwd("path")
+dat <- readxl::read_excel("states_cleaned_info.xlsx")
+dat_t <- readxl::read_excel("traits_narc.xlsx")
+
+#######
+dat_ffni <- read.csv("Group data 161023.csv") %>% select(mergeID,session, session_time, starts_with("FFNISF_")) %>% mutate(ID = mergeID) %>% group_by(ID) %>%  ungroup() %>% select(ID,session, session_time, everything()) %>% select(-contains("agg")) #to assess nested alpha for states
+dat_ffni <- inner_join(dat, dat_ffni, by = c("ID", "session", "session_time")) %>% select(ID, session, session_time, starts_with("FFNISF_")) #to assess nested alpha for states
+dat_pni <- read.csv("Group data 161023.csv") %>% select(mergeID,session, session_time, starts_with("PNI_")) %>% mutate(ID = mergeID) %>% group_by(ID) %>%  ungroup() %>% select(ID,session, session_time, everything()) %>% select(-contains("agg")) #to assess nested alpha for states
+dat_pni <- inner_join(dat, dat_pni, by = c("ID", "session", "session_time")) %>% select(ID, session, session_time, starts_with("PNI_vul_"), starts_with("PNI_gra_")) #to assess nested alpha for states
+#######
+
+dat %>% summarize(n_distinct(ID))
+dat <- dat %>% select(ID, groupID, age, gender, session, session_time, everything())
+```
+
+
+```{r}
+# Group by ID and count distinct genders
+id_with_multiple_genders <- dat %>%
+  group_by(ID) %>%
+  summarise(distinct_gender = n_distinct(gender)) %>%
+  filter(distinct_gender > 1)
+
+# Print IDs with multiple genders
+print(id_with_multiple_genders)
+
+# Replace gender for ID "D60N03K" and "H21A09E" with '2'
+dat <- dat %>%
+  mutate(gender = ifelse(ID %in% c("D60N03K", "H21A09E"), "2", gender))
+
+```
+
+# demographics before data exclusion
+
+## gender
+```{r}
+distinct_gender_2 <- dat %>% 
+  distinct(ID, gender)
+
+gender_summary <- distinct_gender_2 %>% 
+  group_by(gender) %>% 
+  summarize(count = n(),
+            percent = count / nrow(distinct_gender_2) * 100)# Summarize the gender counts and calculate the percentage of each gender
+```
+
+## age
+```{r}
+distinct_age_2 <- dat %>% 
+  distinct(ID, age)
+
+# Summarize the age statistics
+age_summary <- distinct_age_2 %>% 
+  summarize(mean_age = mean(age, na.rm = TRUE),
+            sd_age = sd(age, na.rm = TRUE))
+
+```
+
+## assessment points
+```{r}
+assessment_points_per_participant <- dat %>%
+  group_by(ID) %>%
+  summarize(num_rows = n())
+
+# calculate the mean and sd of assessment points
+mean_assessments_points <- assessment_points_per_participant %>%
+  summarize(mean_rows = mean(num_rows), sd_rows = sd(num_rows))
+
+print(mean_assessments_points)
+
+mean_meetings <- 16.62
+sd_meetings <- 1.82
+
+```
+
+# means + correlations for the different domains - STATES
+
+```{r}
+dat_states_means <- dat %>% group_by(ID) %>%
+  summarise(mean_extra = mean(cbind(FFNI_extra_mean,PNI_grandiose_mean,NARQ_admiration_mean,NGS_grandiose_mean), na.rm = T),
+            mean_antag = mean(cbind(FFNI_antag_mean,NARQ_rivalry_mean), na.rm = T),
+            mean_neuro = mean(cbind(FFNI_neuro_mean,PNI_vulnerable_mean,NVS_vulnerable_mean), na.rm = T),
+            mean_dut = mean(S8I_dut_s_slf, na.rm = T),
+            mean_int = mean(S8I_int_s_slf, na.rm = T),
+            mean_adv = mean(S8I_adv_s_slf, na.rm = T),
+            mean_mat = mean(S8I_mat_s_slf, na.rm = T),
+            mean_pos = mean(S8I_pos_s_slf, na.rm = T),
+            mean_neg = mean(S8I_neg_s_slf, na.rm = T),
+            mean_dec = mean(S8I_dec_s_slf, na.rm = T),
+            mean_soc = mean(S8I_soc_s_slf, na.rm = T)) %>%
+    ungroup()
+  
+describe(dat_states_means)
+#kableExtra::kable_styling(kable(round(describe(dat_states_means),2)))
+
+#look at the correlations between state means
+states_cor <- Hmisc::rcorr(as.matrix(dat_states_means[,c(2:4)]))
+print(states_cor)
+pander::emphasize.cells(which(states_cor[[3]] < .05, arr.ind = T)) #for the correlation table, get emphasized significant correlations -- all are significant, not surprsing given that all assess narcissism
+pander(round(states_cor[[1]], 2))
+
+#correlations between diamonds
+diam_cor <- Hmisc::rcorr(as.matrix(dat_states_means[,c(5:12)]))
+cor.plot(as.matrix(dat_states_means[,c(5:12)]))
+
+#correlations between aggreagted states narcissism and diamonds
+narc_diam_cor <- Hmisc::rcorr(as.matrix(dat_states_means[,c(2:12)]))
+print(narc_diam_cor)
+
+```
+
+
+# means + correlations for the different domains - TRAITS
+
+
+```{r}
+dat_traits_means <- dat_t %>% select(extra_mean_t, antag_mean_t, neuro_mean_t)
+  
+describe(dat_traits_means)
+
+kableExtra::kable_styling(kable(round(describe(dat_traits_means),2)))
+
+#look at the correlations between state means
+traits_cor <- Hmisc::rcorr(as.matrix(dat_traits_means[,c(1:3)]))
+print(traits_cor)
+rounded_p_values <- round(traits_cor$P, 3)
+print(rounded_p_values)
+
+pander::emphasize.cells(which(traits_cor[[3]] < .05, arr.ind = T)) #for the correlation table, get emphasized significant correlations -- all are significant, not surprsing given that all assess narcissism
+pander(round(traits_cor[[1]], 2))
+```
+
+# trait reliabilities
+
+## reliabilities for FFNISF
+```{r}
+
+list_FFNISF <- list(FFNISF_extraversion = dat_t[, grep("^FFNI_ext_", names(dat_t), value = T)],
+     FFNISF_extraversion_asg = dat_t[, grep("^FFNI_ext_asg", names(dat_t), value = T)],
+     FFNISF_extraversion_aut = dat_t[, grep("^FFNI_ext_aut", names(dat_t), value = T)],
+     FFNISF_extraversion_man = dat_t[, grep("^FFNI_ext_man", names(dat_t), value = T)],
+     FFNISF_extraversion_gra = dat_t[, grep("^FFNI_ext_gra", names(dat_t), value = T)],
+     FFNISF_extraversion_exh = dat_t[, grep("^FFNI_ext_exh", names(dat_t), value = T)],
+     FFNISF_neuroticism = dat_t[,grep("^FFNI_neu_", names(dat_t), value = T)],
+     FFNISF_neuroticism_ind = dat_t[,grep("FFNI_neu_ind", names(dat_t), value = T)],
+     FFNISF_neuroticism_rag = dat_t[,grep("FFNI_neu_rag", names(dat_t), value = T)],
+     FFNISF_neuroticism_dis = dat_t[,grep("FFNI_neu_dis", names(dat_t), value = T)],
+     FFNISF_neuroticism_sha = dat_t[,grep("FFNI_neu_sha", names(dat_t), value = T)],
+     FFNISF_neuroticism_nfa = dat_t[,grep("FFNI_neu_nfa", names(dat_t), value = T)],
+     FFNISF_antagonism = dat_t[,grep("^FFNI_ant_", names(dat_t), value = T)],
+     FFNISF_antagonism_arr = dat_t[,grep("FFNI_ant_arr", names(dat_t), value = T)],
+     FFNISF_antagonism_ent = dat_t[,grep("FFNI_ant_ent", names(dat_t), value = T)],
+     FFNISF_antagonism_loe = dat_t[,grep("FFNI_ant_loe", names(dat_t), value = T)],
+    FFNISF_antagonism_tsg  = dat_t[,grep("FFNI_ant_tsg", names(dat_t), value = T)],
+    FFNISF_antagonism_exp  = dat_t[,grep("FFNI_ant_exp", names(dat_t), value = T)])
+
+# Compute Cronbach's alpha for each facet and store in a list
+facet_alphas_FFNISF <- purrr::map(list_FFNISF, alpha)
+facet_alpha_list_FFNISF <- lapply(facet_alphas_FFNISF, "[[", 1)
+kableExtra::kable_styling(kable(round(sapply(facet_alpha_list_FFNISF, "[[", 1),2)), full_width = F)
+
+# Compute omega total for each facet and store in a list
+facet_omegas_FFNISF <- purrr::map(list_FFNISF, ~MBESS::ci.reliability(., type = "omega", interval.type = "none"))
+facet_omega_list_FFNISF <- lapply(facet_omegas_FFNISF, "[[", 1)
+kableExtra::kable_styling(kable(round(sapply(facet_omega_list_FFNISF, "[[", 1), 2)), full_width = F)
+
+```
+## reliabilities for PNI
+```{r}
+list_PNI <- list(PNI_vulnerability = dat_t[, grep("^PNI_vul_", names(dat_t), value = T)],
+     PNI_vulnerability_gf = dat_t[, grep("^PNI_vul_gf", names(dat_t), value = T)],
+     PNI_vulnerability_cse = dat_t[, grep("^PNI_vul_cse", names(dat_t), value = T)],
+     PNI_vulnerability_hs = dat_t[, grep("^PNI_vul_hs", names(dat_t), value = T)],
+     PNI_vulnerability_dev = dat_t[, grep("^PNI_vul_dev", names(dat_t), value = T)],
+     PNI_vulnerability_ssse = dat_t[, grep("^PNI_vul_ssse", names(dat_t), value = T)],
+     PNI_vulnerability_er = dat_t[,grep("^PNI_vul_er", names(dat_t), value = T)],
+     PNI_grandiosity = dat_t[,grep("^PNI_gra_", names(dat_t), value = T)],
+     PNI_grandiosity_exp = dat_t[,grep("^PNI_gra_exp", names(dat_t), value = T)])
+
+
+
+# Compute Cronbach's alpha for each facet and store in a list
+facet_alphas_PNI <- purrr::map(list_PNI, alpha)
+facet_alpha_list_PNI <- lapply(facet_alphas_PNI, "[[", 1)
+kableExtra::kable_styling(kable(round(sapply(facet_alpha_list_PNI, "[[", 1),2)), full_width = F)
+
+# Compute omega total for each facet and store in a list
+facet_omegas_PNI <- purrr::map(list_PNI, ~MBESS::ci.reliability(., type = "omega", interval.type = "none"))
+facet_omega_list_PNI <- lapply(facet_omegas_PNI, "[[", 1)
+kableExtra::kable_styling(kable(round(sapply(facet_omega_list_PNI, "[[", 1), 2)), full_width = F)
+```
+## reliabilities for NARQ
+
+```{r}
+list_NARQ <- list(NARQ_grandiosity = dat_t[, grep("^NARQ_S_", names(dat_t), value = T)],
+     NARQ_grandiosity_admiration = dat_t[, grep("^NARQ_S_adm_", names(dat_t), value = T)],
+     NARQ_grandiosity_rivalry = dat_t[, grep("^NARQ_S_riv_", names(dat_t), value = T)])
+
+# Compute Cronbach's alpha for each facet and store in a list
+facet_alphas_NARQ <- purrr::map(list_NARQ, alpha)
+facet_alpha_list_NARQ <- lapply(facet_alphas_NARQ, "[[", 1)
+kableExtra::kable_styling(kable(round(sapply(facet_alpha_list_NARQ, "[[", 1),2)), full_width = F)
+
+# Compute omega total for each facet and store in a list
+facet_omegas_NARQ <- purrr::map(list_NARQ, ~MBESS::ci.reliability(., type = "omega", interval.type = "none"))
+facet_omega_list_NARQ <- lapply(facet_omegas_NARQ, "[[", 1)
+kableExtra::kable_styling(kable(round(sapply(facet_omega_list_NARQ, "[[", 1), 2)), full_width = F)
+```
+
+# state relabilities (OMEGA w)
+
+## Models FFNI-SF
+
+### Agentic Extraversion
+```{r}
+#specify model for agentic extraversion level 1
+model_extra <- '
+level: 1 
+  extra =~ FFNI_extra_1 + FFNI_extra_2 + FFNI_extra_random 
+level: 2
+  FFNI_extra_1 ~~ FFNI_extra_2 + FFNI_extra_random
+  FFNI_extra_2 ~~ FFNI_extra_random 
+'
+#fit the model 
+fit_extra <- cfa(model_extra, data = dat, cluster = "ID", estimator="mlr")
+summary(fit_extra, fit.measures=T, standardized=T)
+#omega
+omega_extra_1 <- horst::omegaW(fit_extra)$omega 
+
+```
+
+### Self-centered Antagonism
+```{r}
+#specify model for self-centered antagonism level 1
+model_antag <- '
+level: 1 
+  antag =~ FFNI_antag_1 + FFNI_antag_2 + FFNI_antag_random  
+level: 2
+  FFNI_antag_1 ~~ FFNI_antag_2 + FFNI_antag_random   
+  FFNI_antag_2 ~~ FFNI_antag_random 
+'
+#fit the model 
+fit_antag <- cfa(model_antag, data = dat, cluster = "ID", estimator="mlr")
+summary(fit_antag, fit.measures=T, standardized=T)
+#omega
+omega_antag_1 <- horst::omegaW(fit_antag)$omega
+
+#specify model for self-centered antagonism level 2
+
+# EFA to get item communalities
+antag <- dat %>% select(FFNI_antag_1, FFNI_antag_2, FFNI_antag_random)
+efa_results <- fa(r = antag, nfactors = 1, fm="ml")
+item_comm <- efa_results$communality["FFNI_antag_2"]
+item_comm_2 <- efa_results$communality["FFNI_antag_1"]
+#item_comm_3 <- efa_results$communality["FFNI_antag_random"]
+
+```
+
+### Narcissistic Neuroticism
+```{r}
+# EFA, to get item communalities to introduce in the model because of Heywood case
+neuro <- dat %>% select(FFNI_neuro_1, FFNI_neuro_2, FFNI_neuro_random)
+efa_results_1 <- fa(r = neuro, nfactors = 1, fm="ml")
+item_comm_neuro_2 <- efa_results_1$communality["FFNI_neuro_2"]
+item_comm_neuor_1 <- efa_results_1$communality["FFNI_neuro_1"]
+
+#specify model for neurotic narcissism at the within-person level
+model_neuro <- '
+level: 1 
+  neuro =~  NA*FFNI_neuro_1  + 1*FFNI_neuro_2 + FFNI_neuro_random 
+  FFNI_neuro_2 ~~ 0.204*FFNI_neuro_2
+level: 2
+   FFNI_neuro_1 ~~ FFNI_neuro_2 + FFNI_neuro_random 
+   FFNI_neuro_2 ~~ FFNI_neuro_random 
+'
+#fit the model 
+fit_neuro <- cfa(model_neuro, data = dat, cluster = "ID", estimator="mlr", std.lv = FALSE) 
+summary(fit_neuro, fit.measures=T, standardized=T)
+#omega
+omega_neuro_1 <- horst::omegaW(fit_neuro)$omega
+
+```
+
+## Models PNI
+
+```{r}
+#model vulnerability level 1
+ model_pni_vul <- '
+ level: 1
+ neuro =~ PNI_vulnerable_1 + PNI_vulnerable_2 + PNI_vulnerable_3 + PNI_vulnerable_4 + PNI_vulnerable_random 
+ level: 2
+ PNI_vulnerable_1 ~~ PNI_vulnerable_2 + PNI_vulnerable_3 + PNI_vulnerable_4 + PNI_vulnerable_random 
+ PNI_vulnerable_2 ~~ PNI_vulnerable_3 + PNI_vulnerable_4 + PNI_vulnerable_random 
+ PNI_vulnerable_3 ~~ PNI_vulnerable_4 + PNI_vulnerable_random 
+ PNI_vulnerable_4 ~~ PNI_vulnerable_random 
+ '
+#fit the model 
+fit_pni_vul <- cfa(model_pni_vul, data = dat, cluster = "ID", estimator="mlr")
+summary(fit_pni_vul, fit.measures=T, standardized=T)
+#omega
+omega_vulnerability_pni_1 <- horst::omegaW(fit_pni_vul)$omega
+
+
+#model grandiosity level 1
+model_pni_gra <- '
+level: 1
+ extra =~  PNI_grandiose_1 + PNI_grandiose_2 +PNI_grandiose_random
+ level: 2
+ PNI_grandiose_1 ~~ PNI_grandiose_2 + PNI_grandiose_random
+ PNI_grandiose_2 ~~ PNI_grandiose_random
+ '
+fit_pni_gra <- cfa(model_pni_gra, data = dat, cluster = "ID", estimator="mlr")
+summary(fit_pni_gra, fit.measures=T, standardized=T)
+#omega
+omega_grandiosity_pni_1 <- horst::omegaW(fit_pni_gra)$omega
+
+
+```
+
+## Models NARQ
+```{r}
+#rivalry  level 1
+model_NARQ_rivalry_1 <- '
+level: 1
+ rivalry =~ NARQ_S_rivalry_1_s + NARQ_S_rivalry_3_s + NARQ_S_rivalry_6_s
+ level: 2
+NARQ_S_rivalry_1_s ~~ NARQ_S_rivalry_3_s + NARQ_S_rivalry_6_s
+NARQ_S_rivalry_3_s ~~ NARQ_S_rivalry_6_s
+'
+#fit the model 
+fit_NARQ <- cfa(model_NARQ_rivalry_1, data = dat, cluster = "ID", estimator="mlr")
+summary(fit_NARQ, fit.measures=T, standardized=T)
+#omega
+omega_rivalry_narq_1 <- horst::omegaW(fit_NARQ)$omega
+
+#rivalry  level 2
+model_NARQ_rivalry_2 <- '
+level: 1
+NARQ_S_rivalry_1_s ~~ NARQ_S_rivalry_3_s + NARQ_S_rivalry_6_s
+NARQ_S_rivalry_3_s ~~ NARQ_S_rivalry_6_s
+ level: 2
+rivalry =~ NARQ_S_rivalry_1_s + NARQ_S_rivalry_3_s + NARQ_S_rivalry_6_s
+'
+
+
+#admiration
+model_NARQ_admiration_1 <- '
+level: 1
+ admiration =~ NARQ_S_admiration_2_s + NARQ_S_admiration_4_s + NARQ_S_admiration_5_s 
+ level: 2
+NARQ_S_admiration_2_s ~~ NARQ_S_admiration_4_s + NARQ_S_admiration_5_s 
+NARQ_S_admiration_4_s ~~ NARQ_S_admiration_5_s 
+'
+#fit the model 
+fit_NARQ_3 <- cfa(model_NARQ_admiration_1, data = dat, cluster = "ID", estimator="mlr")
+summary(fit_NARQ_3, fit.measures=T, standardized=T)
+#omega
+omega_admiration_narq_1 <- horst::omegaW(fit_NARQ_3)$omega
+
+```
+
+## Models NGS 
+```{r}
+#model NGS level 1
+model_NGS <- '
+level: 1
+ grandiosity =~ NGS_1_s + NGS_2_s + NGS_antagonism_3_s + NGS_neuroticism_4_s + NGS_neuroticism_5_s + NGS_antagonism_6_s + NGS_7_s + NGS_8_s +  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+ level: 2
+NGS_1_s ~~ NGS_2_s + NGS_antagonism_3_s + NGS_neuroticism_4_s + NGS_neuroticism_5_s + NGS_antagonism_6_s + NGS_7_s + NGS_8_s +  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_2_s ~~ NGS_antagonism_3_s + NGS_neuroticism_4_s + NGS_neuroticism_5_s + NGS_antagonism_6_s + NGS_7_s + NGS_8_s +  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_antagonism_3_s ~~ NGS_neuroticism_4_s + NGS_neuroticism_5_s + NGS_antagonism_6_s + NGS_7_s + NGS_8_s +  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_neuroticism_4_s ~~ NGS_neuroticism_5_s + NGS_antagonism_6_s + NGS_7_s + NGS_8_s +  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_neuroticism_5_s ~~ NGS_antagonism_6_s + NGS_7_s + NGS_8_s +  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_antagonism_6_s ~~ NGS_7_s + NGS_8_s +  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_7_s ~~ NGS_8_s +  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_8_s ~~  NGS_9_s + NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_9_s ~~ NGS_10_s + NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_10_s ~~ NGS_extraversion_11_s + NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+NGS_extraversion_11_s ~~ NGS_12_s + NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+ NGS_12_s ~~ NGS_13_s + NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+ NGS_13_s ~~ NGS_14_s + NGS_15_s + NGS_extraversion_16_s
+ NGS_14_s ~~ NGS_15_s + NGS_extraversion_16_s
+ NGS_15_s ~~ NGS_extraversion_16_s
+'
+
+#fit the model 
+fit_NGS <- cfa(model_NGS, data = dat, cluster = "ID", estimator="mlr")
+summary(fit_NGS, fit.measures=T, standardized=T)
+#omega
+omega_grandiosity_ngs_1 <- horst::omegaW(fit_NGS)$omega
+
+```
+
+## Models NVS
+```{r}
+#model NVS level 1
+model_NVS <- '
+level: 1
+ vulnerability =~ NVS_1_s + NVS_2_s + NVS_3_s + NVS_4_s + NVS_5_s + NVS_6_s + NVS_7_s + NVS_8_s + NVS_9_s + NVS_10_s + NVS_11_s
+ level: 2
+NVS_1_s ~~ NVS_2_s + NVS_3_s + NVS_4_s + NVS_5_s + NVS_6_s + NVS_7_s + NVS_8_s + NVS_9_s + NVS_10_s + NVS_11_s
+NVS_2_s ~~ NVS_3_s + NVS_4_s + NVS_5_s + NVS_6_s + NVS_7_s + NVS_8_s + NVS_9_s + NVS_10_s + NVS_11_s
+NVS_3_s ~~ NVS_4_s + NVS_5_s + NVS_6_s + NVS_7_s + NVS_8_s + NVS_9_s + NVS_10_s + NVS_11_s
+NVS_4_s ~~ NVS_5_s + NVS_6_s + NVS_7_s + NVS_8_s + NVS_9_s + NVS_10_s + NVS_11_s
+NVS_5_s ~~ NVS_6_s + NVS_7_s + NVS_8_s + NVS_9_s + NVS_10_s + NVS_11_s
+NVS_6_s ~~ NVS_7_s + NVS_8_s + NVS_9_s + NVS_10_s + NVS_11_s
+NVS_7_s ~~ NVS_8_s + NVS_9_s + NVS_10_s + NVS_11_s
+NVS_8_s ~~ NVS_9_s + NVS_10_s + NVS_11_s
+NVS_9_s ~~ NVS_10_s + NVS_11_s
+NVS_10_s ~~ NVS_11_s
+'
+#fit the model 
+fit_NVS <- cfa(model_NVS, data = dat, cluster = "ID", estimator="mlr")
+summary(fit_NVS, fit.measures=T, standardized=T)
+#omega
+omega_vulnerability_nvs_1 <- horst::omegaW(fit_NVS)$omega
+```
+
+# Manipulation Check
+
+•	Hypothesis 1: There is a significant difference in adversity perception between the first and last three meetings, whereas the last three meetings are perceived more aversive on average than the first three meetings.
+•	Hypothesis 2: There is a significant difference in positivity perception between the first and last three meetings, whereas the first three meetings are perceived more positively on average than the last three meetings. 
+•	Hypothesis 3: There is a significant difference in negativity perception between the first and last three meetings, whereas the last three meetings are perceived as more negative on average than the first three meetings
+
+## Paired Sample T-test
+```{r}
+# create a new column to define groups for the first three and last three sessions
+dat <- dat %>% 
+  unite(combined, session, session_time, sep = "", remove = FALSE) %>%
+  mutate(session_group = case_when(
+    combined %in% c(40, 41, 42, 50, 51, 52, 60, 61, 62) ~ "2",
+    combined %in% c(10, 11, 12, 20, 21, 22, 30, 31, 32) ~ "1",
+    TRUE ~ "Other"
+  ))
+
+# list of variables for t-tests
+variables_list <- c("S8I_int_s_slf", "S8I_adv_s_slf", "S8I_mat_s_slf", 
+                     "S8I_pos_s_slf", "S8I_neg_s_slf", "S8I_dec_s_slf", 
+                     "S8I_soc_s_slf", "S8I_dut_s_slf")
+
+# means for first three and last three sessions per ID 
+means_per_session <- dat %>%
+  filter(session_group %in% c("1","2")) %>%
+  group_by(ID, session_group) %>%
+  summarise(across(all_of(variables_list), mean, na.rm = TRUE))
+
+# t-test
+t_test_results <- lapply(variables_list, function(variable) {
+  t_test <- means_per_session %>%
+    filter(session_group %in% c("1", "2")) %>%
+    t.test(reformulate("session_group", response = variable), data = ., paired = TRUE)
+  return(t_test)
+})
+
+# results for each t-test
+names(t_test_results) <- variables_list
+t_test_results
+
+# p-values adjustment
+pvalues <- c(t_test_results$S8I_dut_s_slf$p.value,
+             t_test_results$S8I_int_s_slf$p.value,
+             t_test_results$S8I_adv_s_slf$p.value,
+             t_test_results$S8I_mat_s_slf$p.value,
+             t_test_results$S8I_pos_s_slf$p.value,
+             t_test_results$S8I_neg_s_slf$p.value,
+             t_test_results$S8I_dec_s_slf$p.value,
+             t_test_results$S8I_soc_s_slf$p.value)
+
+pvalues_adjusted <-p.adjust(pvalues, method="holm")
+round(pvalues_adjusted, 3)
+
+#conf one-tailed
+p_value_hy1_adv <- t_test_results$S8I_adv_s_slf$p.value
+p_value_hy2_pos <- t_test_results$S8I_pos_s_slf$p.value
+p_value_hy3_neg <- t_test_results$S8I_neg_s_slf$p.value
+p_value_hy1_adj_adv <-  (p_value_hy1_adv/ 2) %>% round(., 3) #adv
+p_value_hy2_adj_pos <-  (p_value_hy2_pos/ 2) %>% round(., 3) #positivity
+p_value_hy3_adj_neg <-  (p_value_hy3_neg/ 2) %>% round(., 3) #negativity
+
+
+```
+
+```{r}
+# Calculate means and standard deviations across all IDs for each session group and variable
+aggregated_data <- means_per_session %>%
+  group_by(session_group) %>%
+  summarise(across(all_of(variables_list), list(mean = mean, sd = sd), na.rm = TRUE))
+print(aggregated_data)
+```
+
+### Cohen's D paired sample t-test
+```{r}
+cohensD(S8I_dut_s_slf ~ session_group,
+       data   = means_per_session,
+       method = "paired")
+
+calculate_cohens_d <- function(data, variables_list, grouping_var) {
+  result_list <- list()
+  for (variable in variables_list) {
+    result <- cohensD(formula(paste(variable, "~", grouping_var)), data = data, method = "paired")
+    result_list[[variable]] <- result
+  }
+  return(result_list)
+}
+
+result <- calculate_cohens_d(
+  data = means_per_session,
+  variables_list = c("S8I_dut_s_slf", "S8I_int_s_slf", "S8I_adv_s_slf", "S8I_mat_s_slf",
+                     "S8I_pos_s_slf", "S8I_neg_s_slf", "S8I_dec_s_slf", "S8I_soc_s_slf"),
+  grouping_var = "session_group"
+)
+
+print(result)
+
+
+```
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,206 @@
+---
+title: "03_Transformations"
+output:
+  html_document:
+    code_folding: hide
+    number_sections: yes
+    toc: yes
+    toc_float: 
+      collapsed: false 
+editor_options: 
+  chunk_output_type: console
+---
+
+# Transformations
+
+
+```{r}
+#load in packages
+library(tidyverse)
+library(lavaan)
+library(psych)
+library(readxl)
+```
+
+```{r}
+#set working directory
+setwd("path")
+
+#load in data
+dat <- readxl::read_excel("states_cleaned.xlsx")
+dat_t <- readxl::read_excel("traits_narc.xlsx") ##HIER FEHLT SCHON GROUP ID!!
+```
+
+### compute domain scores - states and traits 
+```{r}
+dat_t <- dat_t %>% 
+  group_by(ID, groupID) %>%
+  mutate(antag_mean_total_t = mean(c(FFNI_antag_mean_t, NARQ_rivalry_mean_t), na.rm = TRUE),
+         extra_mean_total_t = mean(c(FFNI_extra_mean_t, NARQ_admiration_mean_t, PNI_grandiose_mean_t), na.rm = TRUE),
+         neuro_mean_total_t = mean(c(FFNI_neuro_mean_t,PNI_vulnerable_mean_t), na.rm = TRUE)) %>%
+  ungroup() #we need to combine the questionnaires that assess the same facet
+
+#dat_states_traits <- inner_join(dat_states,dat_traits, by = "ID") 
+#You can see that the participant previously left in the state dataset is now excluded, as not present in the trait data 
+
+dat <- dat %>%
+  group_by(ID, session, session_time, groupID) %>%
+  mutate(extra_agg = mean(c(FFNI_extra_mean, NARQ_admiration_mean, NGS_grandiose_mean, PNI_grandiose_mean), na.rm = TRUE),
+         antag_agg = mean(c(FFNI_antag_mean, NARQ_rivalry_mean), na.rm = TRUE),
+         neuro_agg = mean(c(FFNI_neuro_mean, NVS_vulnerable_mean, PNI_vulnerable_mean), na.rm = TRUE))
+
+#I guess it is confusing that I named those agg
+
+setwd("/Users/sophiebauditz/Desktop/Analysis Paper 2")
+writexl::write_xlsx(dat, "states_cleaned_means.xlsx")
+```
+
+
+
+
+### within-person centering states
+
+```{r}
+# Select relevant columns
+states <- dat %>%
+  select(ID,groupID, session, session_time, starts_with("S8I_"), EP_hap_1_s_slf, ends_with("_agg"))
+
+# Perform within-person centering
+states_wpc <- states %>%
+  group_by(ID, groupID) %>%
+  mutate_at(vars(-c(ID, session, session_time, groupID)), scale, scale = FALSE) %>%
+  mutate_all(as.numeric) %>%
+  ungroup()
+
+# Append '_wpc' to column names
+names(states_wpc)[5:ncol(states_wpc)] <- paste0(names(states_wpc)[5:ncol(states_wpc)], "_wpc")
+
+# Remove 'session' and 'session_time' columns
+states_wpc <- states_wpc %>% select(-ID, -session, -session_time, -groupID)
+
+# Merge with original data
+dat_total_scores_s <- cbind(dat, states_wpc)
+names(dat_total_scores_s)
+
+```
+
+## grand mean ceneting for DIAMONDS - so we can introdice them as level 2 variables
+
+```{r}
+# Get within person mean of S8I variables and add to the dataframe
+diam_states <-  dat %>% select(groupID, ID, session, session_time, starts_with("S8I_"), EP_hap_1_s_slf)
+
+diam_states_wpm <- diam_states %>% 
+  group_by(ID, groupID) %>% 
+  mutate_at(vars(-c(ID, session, session_time, groupID)), mean, na.rm = TRUE) %>% 
+  ungroup()
+
+# Append '_wpm' to column names
+names(diam_states_wpm)[5:ncol(diam_states_wpm)] <- paste0(names(diam_states_wpm)[5:ncol(diam_states_wpm)], "_wpm")
+
+diam_states_wpm <- data.frame(diam_states_wpm) %>% select(-ID, -session, -session_time, -groupID)
+names(diam_states_wpm)
+
+# Merge with the main data frame
+dat_total_scores_s <- cbind(dat_total_scores_s,diam_states_wpm)
+
+# Grand-mean centering of within person means of S8I variables
+diam_states_gmc <- diam_states_wpm %>%
+  mutate(across(c(starts_with("S8I_"), starts_with("EP_hap")), scale, scale = FALSE)) %>%
+  mutate_all(as.numeric)
+
+# Rename columns
+colnames(diam_states_gmc) <- paste0(colnames(diam_states_gmc), "_gmc") 
+
+diam_states_gmc <- as.data.frame(diam_states_gmc)
+
+# Merge with the main data frame
+dat_total_scores_s <- cbind(dat_total_scores_s,diam_states_gmc)
+names(dat_total_scores_s)
+
+setwd("/Users/sophiebauditz/Desktop/Analysis Paper 2")
+writexl::write_xlsx(dat_total_scores_s, "states_cleaned_wpm.xlsx")
+```
+## why do I do this?
+
+### traits: grand mean Centering
+```{r}
+#means <- dat_t[, c("ID", "groupID", grep("_mean_total", names(dat_t), value = TRUE))]
+#gmc_means <- gmc_means <- scale(means[,-], scale = F ) %>% as.data.frame() %>% mutate_all(as.numeric)
+
+means <- dat_t %>%
+  select(ID, groupID, contains("_mean_total")) %>%
+  mutate_all(as.numeric)
+
+gmc_means <- means %>%
+  select(-c(ID, groupID)) %>%
+  scale(scale = FALSE) %>%
+  as.data.frame() %>%
+  mutate_all(as.numeric)
+
+
+colnames(gmc_means)<- paste0(colnames(gmc_means), "_gmc")
+gmc_means <- as.data.frame(gmc_means)
+dat_t1 <- cbind(dat_t, gmc_means)
+names(dat_t1)
+
+data_all <- inner_join(dat_t1, dat_total_scores_s, by = c("ID", "groupID")) %>% #here is an error do I need this?
+  select(-c(age, gender)) %>% select(ID, session, session_time, groupID, everything())
+
+names(data_all)
+
+setwd("/Users/sophiebauditz/Desktop/Analysis Paper 2")
+writexl::write_xlsx(dat_t1, "traits_narc_gmc.xlsx")
+
+setwd("/Users/sophiebauditz/Desktop/Analysis Paper 2")
+writexl::write_xlsx(data_all, "narc_all_centered.xlsx")
+
+dat1 <- read_excel("narc_all_centered.xlsx")
+
+names(dat1)
+```
+
+## OLD
+
+### within person centering of states
+
+
+# within person centering of DIAMONDST states and Narcissism domains
+
+states <- dat[,c("session", "session_time",
+                                 grep("S8I_", names(dat), value = T),                             grep("_agg", names(dat), value = T))]
+states_wpc <- states %>%
+  group_by(session, session_time) %>%
+   mutate_all(scale, scale = F) %>%
+   mutate_all(as.numeric)
+
+names(states_wpc) <- paste0(names(states_wpc), "_wpc")
+
+states_wpc <- as.data.frame(states_wpc)[,-(1:2)]
+dat_total_scores_s <- cbind(dat, states_wpc)
+
+#setwd("/Users/sophiebauditz/Desktop/Analysis Paper 2")
+#writexl::write_xlsx(dat_total_scores_s, "states_cleaned_wpm.xlsx")
+
+#######?????I AM NOT SURE WHETHER I NEED TO DO THIS#######
+
+# get within person mean of DIAMONDST states and add to dataframe 
+diam_states <- dat[, c("session", "session_time", grep("S8I_", names(dat), value = TRUE))]
+
+diam_states_wpm <- diam_states %>% 
+  group_by(session, session_time) %>% 
+  mutate_all(mean, na.rm = T) %>% 
+  ungroup()
+names(diam_states_wpm) <- paste0(names(diam_states_wpm), "_wpm")
+
+dat_total_scores_s <- cbind(dat_total_scores_s, data.frame(diam_states_wpm[, -1])) #bind it to data and unselect second session variable 
+
+# great mean centering of within person means of DIAMONDST 
+diam_states_gmc_u   <- distinct(diam_states_wpm)# get unique rows --> to scale it, every person should enter only once! 
+
+diam_states_gmc_u <- cbind(diam_states_gmc_u$session_wpm, diam_states_gmc_u$session_time_wpm, diam_states_gmc_u$groupID_wpm, data.frame(scale(diam_states_gmc_u, scale = F )))
+
+colnames(diam_states_gmc_u)<- paste0(colnames(diam_states_gmc_u), "_gmc")
+
+
+

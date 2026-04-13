@@ -1,0 +1,4737 @@
+---
+title: "Random Intercept Cross-Lagged Panel Models"
+output:
+  html_document:
+    code_folding: hide
+    number_sections: yes
+    toc: yes
+    toc_float: 
+      collapsed: false 
+editor_options: 
+  chunk_output_type: console
+---
+# Load packages
+```{r, results= 'hide', message = FALSE, warning = FALSE}
+library(lavaan)
+library(dplyr)
+library(tidyr)
+```
+
+# Prepare Data
+```{r, results= 'hide', message = FALSE, warning = FALSE}
+#set wd
+setwd("path")
+
+#read in data
+dat <- readxl::read_excel("states_cleaned_means.xlsx") %>% select(-EP_hap_1_s_slf)
+
+names(dat)
+# bring the data in the right format for analysis
+data <- dat %>%
+  dplyr::select(ID, session, session_time, groupID, S8I_dut_s_slf:neuro_agg) %>%
+  unite(session_combined, session, session_time, sep = "") %>%
+  tidyr::pivot_wider(names_from = session_combined, values_from = c(ends_with("_agg"), starts_with("S8I_")), names_sep = "_")   %>%
+  ungroup()
+
+# List of S8I variables
+S8I_variables <- c(d = "S8I_dut_s_slf", 
+                   i = "S8I_int_s_slf",
+                   a = "S8I_adv_s_slf",
+                   m = "S8I_mat_s_slf",
+                   o = "S8I_pos_s_slf",
+                   n = "S8I_neg_s_slf",
+                   de ="S8I_dec_s_slf",
+                   s = "S8I_soc_s_slf")
+```
+
+# 1. Full Couplings (dc)
+
+# 1.1. Fix across ALL sessions
+
+### Agentic Extraversion
+
+```{r}
+# Base model string
+base_model_dc_e <- '
+# Random intercept for all measurement points
+RIe =~ 1*extra_agg_10 + 1*extra_agg_11 + 1*extra_agg_12 + 1*extra_agg_20 + 1*extra_agg_21 + 1*extra_agg_22 + 1*extra_agg_30 + 1*extra_agg_31 + 1*extra_agg_32 + 1*extra_agg_40 + 1*extra_agg_41 + 1*extra_agg_42 + 1*extra_agg_50 + 1*extra_agg_51 + 1*extra_agg_52 + 1*extra_agg_60 +  1*extra_agg_61 + 1*extra_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lextra_agg_10 =~ 1*extra_agg_10
+lextra_agg_11 =~ 1*extra_agg_11
+lextra_agg_12 =~ 1*extra_agg_12
+lextra_agg_20 =~ 1*extra_agg_20
+lextra_agg_21 =~ 1*extra_agg_21
+lextra_agg_22 =~ 1*extra_agg_22
+lextra_agg_30 =~ 1*extra_agg_30
+lextra_agg_31 =~ 1*extra_agg_31
+lextra_agg_32 =~ 1*extra_agg_32
+lextra_agg_40 =~ 1*extra_agg_40
+lextra_agg_41 =~ 1*extra_agg_41
+lextra_agg_42 =~ 1*extra_agg_42
+lextra_agg_50 =~ 1*extra_agg_50
+lextra_agg_51 =~ 1*extra_agg_51
+lextra_agg_52 =~ 1*extra_agg_52
+lextra_agg_60 =~ 1*extra_agg_60
+lextra_agg_61 =~ 1*extra_agg_61
+lextra_agg_62 =~ 1*extra_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lextra_agg_11 ~ "n11"*lextra_agg_10 + "n12"*ldiam_state_10
+lextra_agg_12 ~ "n11"*lextra_agg_11 + "n12"*ldiam_state_11
+lextra_agg_20 ~ "n13"*lextra_agg_12 + "n14"*ldiam_state_12
+lextra_agg_21 ~ "n11"*lextra_agg_20 + "n12"*ldiam_state_20
+lextra_agg_22 ~ "n11"*lextra_agg_21 + "n12"*ldiam_state_21
+lextra_agg_30 ~ "n13"*lextra_agg_22 + "n14"*ldiam_state_22
+lextra_agg_31 ~ "n11"*lextra_agg_30 + "n12"*ldiam_state_30
+lextra_agg_32 ~ "n11"*lextra_agg_31 + "n12"*ldiam_state_31
+lextra_agg_40 ~ "n13"*lextra_agg_32 + "n14"*ldiam_state_32
+lextra_agg_41 ~ "n11"*lextra_agg_40 + "n12"*ldiam_state_40
+lextra_agg_42 ~ "n11"*lextra_agg_41 + "n12"*ldiam_state_41
+lextra_agg_50 ~ "n13"*lextra_agg_42 + "n14"*ldiam_state_42
+lextra_agg_51 ~ "n11"*lextra_agg_50 + "n12"*ldiam_state_50
+lextra_agg_52 ~ "n11"*lextra_agg_51 + "n12"*ldiam_state_51
+lextra_agg_60 ~ "n13"*lextra_agg_52 + "n14"*ldiam_state_52
+lextra_agg_61 ~ "n11"*lextra_agg_60 + "n12"*ldiam_state_60
+lextra_agg_62 ~ "n11"*lextra_agg_61 + "n12"*ldiam_state_61
+ldiam_state_11 ~ "n21"*lextra_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lextra_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lextra_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lextra_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lextra_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lextra_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lextra_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lextra_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lextra_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n21"*lextra_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n21"*lextra_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lextra_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n21"*lextra_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n21"*lextra_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lextra_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n21"*lextra_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n21"*lextra_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lextra_agg_10 ~~ lextra_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lextra_agg_10 ~~ ldiam_state_10
+
+#extra_agg_10 ~~ 0*extra_agg_10 #we can fix them to zero, but the function does it automatically
+#extra_agg_11 ~~ 0*extra_agg_11
+#extra_agg_12 ~~ 0*extra_agg_12
+#extra_agg_21 ~~ 0*extra_agg_21
+#extra_agg_22 ~~ 0*extra_agg_22
+#extra_agg_31 ~~ 0*extra_agg_31
+#extra_agg_32 ~~ 0*extra_agg_32
+#extra_agg_41 ~~ 0*extra_agg_41
+#extra_agg_42 ~~ 0*extra_agg_42
+#extra_agg_51 ~~ 0*extra_agg_51
+#extra_agg_52 ~~ 0*extra_agg_52
+#extra_agg_61 ~~ 0*extra_agg_61
+#extra_agg_62 ~~ 0*extra_agg_62
+#extra_agg_20 ~~ 0*extra_agg_20
+#extra_agg_30 ~~ 0*extra_agg_30
+#extra_agg_40 ~~ 0*extra_agg_40
+#extra_agg_50 ~~ 0*extra_agg_50
+#extra_agg_60 ~~ 0*extra_agg_60
+#diam_state_10 ~~ 0*diam_state_10
+#diam_state_11 ~~ 0*diam_state_11
+#diam_state_12 ~~ 0*diam_state_12
+#diam_state_21 ~~ 0*diam_state_21
+#diam_state_22 ~~ 0*diam_state_22
+#diam_state_31 ~~ 0*diam_state_31
+#diam_state_32 ~~ 0*diam_state_32
+#diam_state_41 ~~ 0*diam_state_41
+#diam_state_42 ~~ 0*diam_state_42
+#diam_state_51 ~~ 0*diam_state_51
+#diam_state_52 ~~ 0*diam_state_52
+#diam_state_61 ~~ 0*diam_state_61
+#diam_state_62 ~~ 0*diam_state_62
+#diam_state_20 ~~ 0*diam_state_20
+#diam_state_30 ~~ 0*diam_state_30
+#diam_state_40 ~~ 0*diam_state_40
+#diam_state_50 ~~ 0*diam_state_50
+#diam_state_60 ~~ 0*diam_state_60
+
+# Dynamic error (residual) variances
+
+lextra_agg_11 ~~ "res.N.1"*lextra_agg_11
+lextra_agg_12 ~~ "res.N.1"*lextra_agg_12
+lextra_agg_21 ~~ "res.N.1"*lextra_agg_21
+lextra_agg_22 ~~ "res.N.1"*lextra_agg_22
+lextra_agg_31 ~~ "res.N.1"*lextra_agg_31
+lextra_agg_32 ~~ "res.N.1"*lextra_agg_32
+lextra_agg_41 ~~ "res.N.1"*lextra_agg_41
+lextra_agg_42 ~~ "res.N.1"*lextra_agg_42
+lextra_agg_51 ~~ "res.N.1"*lextra_agg_51
+lextra_agg_52 ~~ "res.N.1"*lextra_agg_52
+lextra_agg_61 ~~ "res.N.1"*lextra_agg_61
+lextra_agg_62 ~~ "res.N.1"*lextra_agg_62
+lextra_agg_20 ~~ "res.N.2"*lextra_agg_20
+lextra_agg_30 ~~ "res.N.2"*lextra_agg_30
+lextra_agg_40 ~~ "res.N.2"*lextra_agg_40
+lextra_agg_50 ~~ "res.N.2"*lextra_agg_50
+lextra_agg_60 ~~ "res.N.2"*lextra_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lextra_agg_11 ~~"cov.N.1"*ldiam_state_11
+lextra_agg_12 ~~"cov.N.1"*ldiam_state_12
+lextra_agg_21 ~~"cov.N.1"*ldiam_state_21
+lextra_agg_22 ~~"cov.N.1"*ldiam_state_22
+lextra_agg_31 ~~"cov.N.1"*ldiam_state_31
+lextra_agg_32 ~~"cov.N.1"*ldiam_state_32
+lextra_agg_41 ~~"cov.N.1"*ldiam_state_41
+lextra_agg_42 ~~"cov.N.1"*ldiam_state_42
+lextra_agg_51 ~~"cov.N.1"*ldiam_state_51
+lextra_agg_52 ~~"cov.N.1"*ldiam_state_52
+lextra_agg_61 ~~"cov.N.1"*ldiam_state_61
+lextra_agg_62 ~~"cov.N.1"*ldiam_state_62
+lextra_agg_20 ~~"cov.N.2"*ldiam_state_20
+lextra_agg_30 ~~"cov.N.2"*ldiam_state_30
+lextra_agg_40 ~~"cov.N.2"*ldiam_state_40
+lextra_agg_50 ~~"cov.N.2"*ldiam_state_50
+lextra_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# list to store results
+results_list_fix_dc_e <- list()
+
+# list to store fit objects
+fit_objects_fix_dc_e <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  
+  current_model_dc_e <- gsub("diam_state", variable, base_model_dc_e)
+  
+ 
+  fit_e1 <- lavaan::lavaan(current_model_dc_e, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+ 
+  fit_objects_fix_dc_e[[abbreviation]] <- fit_e1
+  
+  
+  results_list_fix_dc_e[[abbreviation]] <- summary(fit_e1, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_e1 <- lapply(fit_objects_fix_dc_e, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+results_list_fix_dc_e$d
+```
+
+
+### Self-centered Antagonism
+```{r}
+# Base model string
+base_model_dc_a <- '
+# Random intercept for all measurement points
+RIe =~ 1*antag_agg_10 + 1*antag_agg_11 + 1*antag_agg_12 + 1*antag_agg_20 + 1*antag_agg_21 + 1*antag_agg_22 + 1*antag_agg_30 + 1*antag_agg_31 + 1*antag_agg_32 + 1*antag_agg_40 + 1*antag_agg_41 + 1*antag_agg_42 + 1*antag_agg_50 + 1*antag_agg_51 + 1*antag_agg_52 + 1*antag_agg_60 +  1*antag_agg_61 + 1*antag_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lantag_agg_10 =~ 1*antag_agg_10
+lantag_agg_11 =~ 1*antag_agg_11
+lantag_agg_12 =~ 1*antag_agg_12
+lantag_agg_20 =~ 1*antag_agg_20
+lantag_agg_21 =~ 1*antag_agg_21
+lantag_agg_22 =~ 1*antag_agg_22
+lantag_agg_30 =~ 1*antag_agg_30
+lantag_agg_31 =~ 1*antag_agg_31
+lantag_agg_32 =~ 1*antag_agg_32
+lantag_agg_40 =~ 1*antag_agg_40
+lantag_agg_41 =~ 1*antag_agg_41
+lantag_agg_42 =~ 1*antag_agg_42
+lantag_agg_50 =~ 1*antag_agg_50
+lantag_agg_51 =~ 1*antag_agg_51
+lantag_agg_52 =~ 1*antag_agg_52
+lantag_agg_60 =~ 1*antag_agg_60
+lantag_agg_61 =~ 1*antag_agg_61
+lantag_agg_62 =~ 1*antag_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lantag_agg_11 ~ "n11"*lantag_agg_10 + "n12"*ldiam_state_10
+lantag_agg_12 ~ "n11"*lantag_agg_11 + "n12"*ldiam_state_11
+lantag_agg_20 ~ "n13"*lantag_agg_12 + "n14"*ldiam_state_12
+lantag_agg_21 ~ "n11"*lantag_agg_20 + "n12"*ldiam_state_20
+lantag_agg_22 ~ "n11"*lantag_agg_21 + "n12"*ldiam_state_21
+lantag_agg_30 ~ "n13"*lantag_agg_22 + "n14"*ldiam_state_22
+lantag_agg_31 ~ "n11"*lantag_agg_30 + "n12"*ldiam_state_30
+lantag_agg_32 ~ "n11"*lantag_agg_31 + "n12"*ldiam_state_31
+lantag_agg_40 ~ "n13"*lantag_agg_32 + "n14"*ldiam_state_32
+lantag_agg_41 ~ "n11"*lantag_agg_40 + "n12"*ldiam_state_40
+lantag_agg_42 ~ "n11"*lantag_agg_41 + "n12"*ldiam_state_41
+lantag_agg_50 ~ "n13"*lantag_agg_42 + "n14"*ldiam_state_42
+lantag_agg_51 ~ "n11"*lantag_agg_50 + "n12"*ldiam_state_50
+lantag_agg_52 ~ "n11"*lantag_agg_51 + "n12"*ldiam_state_51
+lantag_agg_60 ~ "n13"*lantag_agg_52 + "n14"*ldiam_state_52
+lantag_agg_61 ~ "n11"*lantag_agg_60 + "n12"*ldiam_state_60
+lantag_agg_62 ~ "n11"*lantag_agg_61 + "n12"*ldiam_state_61
+ldiam_state_11 ~ "n21"*lantag_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lantag_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lantag_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lantag_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lantag_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lantag_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lantag_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lantag_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lantag_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n21"*lantag_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n21"*lantag_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lantag_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n21"*lantag_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n21"*lantag_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lantag_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n21"*lantag_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n21"*lantag_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lantag_agg_10 ~~ lantag_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lantag_agg_10 ~~ ldiam_state_10
+
+
+# Dynamic error (residual) variances
+
+lantag_agg_11 ~~ "res.N.1"*lantag_agg_11
+lantag_agg_12 ~~ "res.N.1"*lantag_agg_12
+lantag_agg_21 ~~ "res.N.1"*lantag_agg_21
+lantag_agg_22 ~~ "res.N.1"*lantag_agg_22
+lantag_agg_31 ~~ "res.N.1"*lantag_agg_31
+lantag_agg_32 ~~ "res.N.1"*lantag_agg_32
+lantag_agg_41 ~~ "res.N.1"*lantag_agg_41
+lantag_agg_42 ~~ "res.N.1"*lantag_agg_42
+lantag_agg_51 ~~ "res.N.1"*lantag_agg_51
+lantag_agg_52 ~~ "res.N.1"*lantag_agg_52
+lantag_agg_61 ~~ "res.N.1"*lantag_agg_61
+lantag_agg_62 ~~ "res.N.1"*lantag_agg_62
+lantag_agg_20 ~~ "res.N.2"*lantag_agg_20
+lantag_agg_30 ~~ "res.N.2"*lantag_agg_30
+lantag_agg_40 ~~ "res.N.2"*lantag_agg_40
+lantag_agg_50 ~~ "res.N.2"*lantag_agg_50
+lantag_agg_60 ~~ "res.N.2"*lantag_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lantag_agg_11 ~~"cov.N.1"*ldiam_state_11
+lantag_agg_12 ~~"cov.N.1"*ldiam_state_12
+lantag_agg_21 ~~"cov.N.1"*ldiam_state_21
+lantag_agg_22 ~~"cov.N.1"*ldiam_state_22
+lantag_agg_31 ~~"cov.N.1"*ldiam_state_31
+lantag_agg_32 ~~"cov.N.1"*ldiam_state_32
+lantag_agg_41 ~~"cov.N.1"*ldiam_state_41
+lantag_agg_42 ~~"cov.N.1"*ldiam_state_42
+lantag_agg_51 ~~"cov.N.1"*ldiam_state_51
+lantag_agg_52 ~~"cov.N.1"*ldiam_state_52
+lantag_agg_61 ~~"cov.N.1"*ldiam_state_61
+lantag_agg_62 ~~"cov.N.1"*ldiam_state_62
+lantag_agg_20 ~~"cov.N.2"*ldiam_state_20
+lantag_agg_30 ~~"cov.N.2"*ldiam_state_30
+lantag_agg_40 ~~"cov.N.2"*ldiam_state_40
+lantag_agg_50 ~~"cov.N.2"*ldiam_state_50
+lantag_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# list to store results
+results_list_fix_dc_a <- list()
+
+# list to store fit objects
+fit_objects_fix_dc_a <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  
+  current_model_dc_a <- gsub("diam_state", variable, base_model_dc_a)
+  
+ 
+  fit_a1 <- lavaan::lavaan(current_model_dc_a, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+ 
+  fit_objects_fix_dc_a[[abbreviation]] <- fit_a1
+  
+  
+  results_list_fix_dc_a[[abbreviation]] <- summary(fit_a1, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_a1 <- lapply(fit_objects_fix_dc_a, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+#mod_indices_list_a1$d
+```
+
+
+### Narcissistic Neuroticism
+
+```{r}
+# Base model string
+base_model_dc_n <- '
+# Random intercept for all measurement points
+RIe =~ 1*neuro_agg_10 + 1*neuro_agg_11 + 1*neuro_agg_12 + 1*neuro_agg_20 + 1*neuro_agg_21 + 1*neuro_agg_22 + 1*neuro_agg_30 + 1*neuro_agg_31 + 1*neuro_agg_32 + 1*neuro_agg_40 + 1*neuro_agg_41 + 1*neuro_agg_42 + 1*neuro_agg_50 + 1*neuro_agg_51 + 1*neuro_agg_52 + 1*neuro_agg_60 +  1*neuro_agg_61 + 1*neuro_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lneuro_agg_10 =~ 1*neuro_agg_10
+lneuro_agg_11 =~ 1*neuro_agg_11
+lneuro_agg_12 =~ 1*neuro_agg_12
+lneuro_agg_20 =~ 1*neuro_agg_20
+lneuro_agg_21 =~ 1*neuro_agg_21
+lneuro_agg_22 =~ 1*neuro_agg_22
+lneuro_agg_30 =~ 1*neuro_agg_30
+lneuro_agg_31 =~ 1*neuro_agg_31
+lneuro_agg_32 =~ 1*neuro_agg_32
+lneuro_agg_40 =~ 1*neuro_agg_40
+lneuro_agg_41 =~ 1*neuro_agg_41
+lneuro_agg_42 =~ 1*neuro_agg_42
+lneuro_agg_50 =~ 1*neuro_agg_50
+lneuro_agg_51 =~ 1*neuro_agg_51
+lneuro_agg_52 =~ 1*neuro_agg_52
+lneuro_agg_60 =~ 1*neuro_agg_60
+lneuro_agg_61 =~ 1*neuro_agg_61
+lneuro_agg_62 =~ 1*neuro_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lneuro_agg_11 ~ "n11"*lneuro_agg_10 + "n12"*ldiam_state_10
+lneuro_agg_12 ~ "n11"*lneuro_agg_11 + "n12"*ldiam_state_11
+lneuro_agg_20 ~ "n13"*lneuro_agg_12 + "n14"*ldiam_state_12
+lneuro_agg_21 ~ "n11"*lneuro_agg_20 + "n12"*ldiam_state_20
+lneuro_agg_22 ~ "n11"*lneuro_agg_21 + "n12"*ldiam_state_21
+lneuro_agg_30 ~ "n13"*lneuro_agg_22 + "n14"*ldiam_state_22
+lneuro_agg_31 ~ "n11"*lneuro_agg_30 + "n12"*ldiam_state_30
+lneuro_agg_32 ~ "n11"*lneuro_agg_31 + "n12"*ldiam_state_31
+lneuro_agg_40 ~ "n13"*lneuro_agg_32 + "n14"*ldiam_state_32
+lneuro_agg_41 ~ "n11"*lneuro_agg_40 + "n12"*ldiam_state_40
+lneuro_agg_42 ~ "n11"*lneuro_agg_41 + "n12"*ldiam_state_41
+lneuro_agg_50 ~ "n13"*lneuro_agg_42 + "n14"*ldiam_state_42
+lneuro_agg_51 ~ "n11"*lneuro_agg_50 + "n12"*ldiam_state_50
+lneuro_agg_52 ~ "n11"*lneuro_agg_51 + "n12"*ldiam_state_51
+lneuro_agg_60 ~ "n13"*lneuro_agg_52 + "n14"*ldiam_state_52
+lneuro_agg_61 ~ "n11"*lneuro_agg_60 + "n12"*ldiam_state_60
+lneuro_agg_62 ~ "n11"*lneuro_agg_61 + "n12"*ldiam_state_61
+ldiam_state_11 ~ "n21"*lneuro_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lneuro_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lneuro_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lneuro_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lneuro_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lneuro_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lneuro_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lneuro_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lneuro_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n21"*lneuro_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n21"*lneuro_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lneuro_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n21"*lneuro_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n21"*lneuro_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lneuro_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n21"*lneuro_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n21"*lneuro_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lneuro_agg_10 ~~ lneuro_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lneuro_agg_10 ~~ ldiam_state_10
+
+
+# Dynamic error (residual) variances
+
+lneuro_agg_11 ~~ "res.N.1"*lneuro_agg_11
+lneuro_agg_12 ~~ "res.N.1"*lneuro_agg_12
+lneuro_agg_21 ~~ "res.N.1"*lneuro_agg_21
+lneuro_agg_22 ~~ "res.N.1"*lneuro_agg_22
+lneuro_agg_31 ~~ "res.N.1"*lneuro_agg_31
+lneuro_agg_32 ~~ "res.N.1"*lneuro_agg_32
+lneuro_agg_41 ~~ "res.N.1"*lneuro_agg_41
+lneuro_agg_42 ~~ "res.N.1"*lneuro_agg_42
+lneuro_agg_51 ~~ "res.N.1"*lneuro_agg_51
+lneuro_agg_52 ~~ "res.N.1"*lneuro_agg_52
+lneuro_agg_61 ~~ "res.N.1"*lneuro_agg_61
+lneuro_agg_62 ~~ "res.N.1"*lneuro_agg_62
+lneuro_agg_20 ~~ "res.N.2"*lneuro_agg_20
+lneuro_agg_30 ~~ "res.N.2"*lneuro_agg_30
+lneuro_agg_40 ~~ "res.N.2"*lneuro_agg_40
+lneuro_agg_50 ~~ "res.N.2"*lneuro_agg_50
+lneuro_agg_60 ~~ "res.N.2"*lneuro_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lneuro_agg_11 ~~"cov.N.1"*ldiam_state_11
+lneuro_agg_12 ~~"cov.N.1"*ldiam_state_12
+lneuro_agg_21 ~~"cov.N.1"*ldiam_state_21
+lneuro_agg_22 ~~"cov.N.1"*ldiam_state_22
+lneuro_agg_31 ~~"cov.N.1"*ldiam_state_31
+lneuro_agg_32 ~~"cov.N.1"*ldiam_state_32
+lneuro_agg_41 ~~"cov.N.1"*ldiam_state_41
+lneuro_agg_42 ~~"cov.N.1"*ldiam_state_42
+lneuro_agg_51 ~~"cov.N.1"*ldiam_state_51
+lneuro_agg_52 ~~"cov.N.1"*ldiam_state_52
+lneuro_agg_61 ~~"cov.N.1"*ldiam_state_61
+lneuro_agg_62 ~~"cov.N.1"*ldiam_state_62
+lneuro_agg_20 ~~"cov.N.2"*ldiam_state_20
+lneuro_agg_30 ~~"cov.N.2"*ldiam_state_30
+lneuro_agg_40 ~~"cov.N.2"*ldiam_state_40
+lneuro_agg_50 ~~"cov.N.2"*ldiam_state_50
+lneuro_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# list to store results
+results_list_fix_dc_n <- list()
+
+# list to store fit objects
+fit_objects_fix_dc_n <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  
+  current_model_dc_n <- gsub("diam_state", variable, base_model_dc_n)
+  
+ 
+  fit_n1 <- lavaan::lavaan(current_model_dc_n, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+ 
+  fit_objects_fix_dc_n[[abbreviation]] <- fit_n1
+  
+  
+  results_list_fix_dc_n[[abbreviation]] <- summary(fit_n1, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_n1 <- lapply(fit_objects_fix_dc_n, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+```
+
+
+
+
+# 1.2. Fix across 3 Sessions
+
+### Agentic Extraversion
+
+```{r}
+# Base model string
+base_model_notfix_dc_e <- '
+# Random intercept for all measurement points
+RIe =~ 1*extra_agg_10 + 1*extra_agg_11 + 1*extra_agg_12 + 1*extra_agg_20 + 1*extra_agg_21 + 1*extra_agg_22 + 1*extra_agg_30 + 1*extra_agg_31 + 1*extra_agg_32 + 1*extra_agg_40 + 1*extra_agg_41 + 1*extra_agg_42 + 1*extra_agg_50 + 1*extra_agg_51 + 1*extra_agg_52 + 1*extra_agg_60 +  1*extra_agg_61 + 1*extra_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lextra_agg_10 =~ 1*extra_agg_10
+lextra_agg_11 =~ 1*extra_agg_11
+lextra_agg_12 =~ 1*extra_agg_12
+lextra_agg_20 =~ 1*extra_agg_20
+lextra_agg_21 =~ 1*extra_agg_21
+lextra_agg_22 =~ 1*extra_agg_22
+lextra_agg_30 =~ 1*extra_agg_30
+lextra_agg_31 =~ 1*extra_agg_31
+lextra_agg_32 =~ 1*extra_agg_32
+lextra_agg_40 =~ 1*extra_agg_40
+lextra_agg_41 =~ 1*extra_agg_41
+lextra_agg_42 =~ 1*extra_agg_42
+lextra_agg_50 =~ 1*extra_agg_50
+lextra_agg_51 =~ 1*extra_agg_51
+lextra_agg_52 =~ 1*extra_agg_52
+lextra_agg_60 =~ 1*extra_agg_60
+lextra_agg_61 =~ 1*extra_agg_61
+lextra_agg_62 =~ 1*extra_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lextra_agg_11 ~ "n11"*lextra_agg_10 + "n12"*ldiam_state_10
+lextra_agg_12 ~ "n11"*lextra_agg_11 + "n12"*ldiam_state_11
+lextra_agg_20 ~ "n13"*lextra_agg_12 + "n14"*ldiam_state_12
+lextra_agg_21 ~ "n11"*lextra_agg_20 + "n12"*ldiam_state_20
+lextra_agg_22 ~ "n11"*lextra_agg_21 + "n12"*ldiam_state_21
+lextra_agg_30 ~ "n13"*lextra_agg_22 + "n14"*ldiam_state_22
+lextra_agg_31 ~ "n11"*lextra_agg_30 + "n12"*ldiam_state_30
+lextra_agg_32 ~ "n11"*lextra_agg_31 + "n12"*ldiam_state_31
+lextra_agg_40 ~ "n13"*lextra_agg_32 + "n14"*ldiam_state_32
+lextra_agg_41 ~ "n11"*lextra_agg_40 + "n15"*ldiam_state_40
+lextra_agg_42 ~ "n11"*lextra_agg_41 + "n15"*ldiam_state_41
+lextra_agg_50 ~ "n13"*lextra_agg_42 + "n14"*ldiam_state_42
+lextra_agg_51 ~ "n11"*lextra_agg_50 + "n15"*ldiam_state_50
+lextra_agg_52 ~ "n11"*lextra_agg_51 + "n15"*ldiam_state_51
+lextra_agg_60 ~ "n13"*lextra_agg_52 + "n14"*ldiam_state_52
+lextra_agg_61 ~ "n11"*lextra_agg_60 + "n15"*ldiam_state_60
+lextra_agg_62 ~ "n11"*lextra_agg_61 + "n15"*ldiam_state_61
+ldiam_state_11 ~ "n21"*lextra_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lextra_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lextra_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lextra_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lextra_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lextra_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lextra_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lextra_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lextra_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n25"*lextra_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n25"*lextra_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lextra_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n25"*lextra_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n25"*lextra_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lextra_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n25"*lextra_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n25"*lextra_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lextra_agg_10 ~~ lextra_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lextra_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lextra_agg_11 ~~ "res.N.1"*lextra_agg_11
+lextra_agg_12 ~~ "res.N.1"*lextra_agg_12
+lextra_agg_21 ~~ "res.N.1"*lextra_agg_21
+lextra_agg_22 ~~ "res.N.1"*lextra_agg_22
+lextra_agg_31 ~~ "res.N.1"*lextra_agg_31
+lextra_agg_32 ~~ "res.N.1"*lextra_agg_32
+lextra_agg_41 ~~ "res.N.1"*lextra_agg_41
+lextra_agg_42 ~~ "res.N.1"*lextra_agg_42
+lextra_agg_51 ~~ "res.N.1"*lextra_agg_51
+lextra_agg_52 ~~ "res.N.1"*lextra_agg_52
+lextra_agg_61 ~~ "res.N.1"*lextra_agg_61
+lextra_agg_62 ~~ "res.N.1"*lextra_agg_62
+lextra_agg_20 ~~ "res.N.2"*lextra_agg_20
+lextra_agg_30 ~~ "res.N.2"*lextra_agg_30
+lextra_agg_40 ~~ "res.N.2"*lextra_agg_40
+lextra_agg_50 ~~ "res.N.2"*lextra_agg_50
+lextra_agg_60 ~~ "res.N.2"*lextra_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lextra_agg_11 ~~"cov.N.1"*ldiam_state_11
+lextra_agg_12 ~~"cov.N.1"*ldiam_state_12
+lextra_agg_21 ~~"cov.N.1"*ldiam_state_21
+lextra_agg_22 ~~"cov.N.1"*ldiam_state_22
+lextra_agg_31 ~~"cov.N.1"*ldiam_state_31
+lextra_agg_32 ~~"cov.N.1"*ldiam_state_32
+lextra_agg_41 ~~"cov.N.3"*ldiam_state_41
+lextra_agg_42 ~~"cov.N.3"*ldiam_state_42
+lextra_agg_51 ~~"cov.N.3"*ldiam_state_51
+lextra_agg_52 ~~"cov.N.3"*ldiam_state_52
+lextra_agg_61 ~~"cov.N.3"*ldiam_state_61
+lextra_agg_62 ~~"cov.N.3"*ldiam_state_62
+lextra_agg_20 ~~"cov.N.2"*ldiam_state_20
+lextra_agg_30 ~~"cov.N.2"*ldiam_state_30
+lextra_agg_40 ~~"cov.N.2"*ldiam_state_40
+lextra_agg_50 ~~"cov.N.2"*ldiam_state_50
+lextra_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# list to store results
+results_list_notfix_dc_e <- list()
+
+# list to store fit objects
+fit_objects_notfix_dc_e <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_notfix_dc_e <- gsub("diam_state", variable, base_model_notfix_dc_e)
+  
+  fit_e2 <- lavaan::lavaan(current_model_notfix_dc_e, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_dc_e[[abbreviation]] <- fit_e2
+  
+  results_list_notfix_dc_e[[abbreviation]] <- summary(fit_e2, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_e2 <- lapply(fit_objects_notfix_dc_e, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+### Self-centered Antagonism
+
+```{r}
+# Base model string
+base_model_notfix_dc_a <- '
+# Random intercept for all measurement points
+RIe =~ 1*antag_agg_10 + 1*antag_agg_11 + 1*antag_agg_12 + 1*antag_agg_20 + 1*antag_agg_21 + 1*antag_agg_22 + 1*antag_agg_30 + 1*antag_agg_31 + 1*antag_agg_32 + 1*antag_agg_40 + 1*antag_agg_41 + 1*antag_agg_42 + 1*antag_agg_50 + 1*antag_agg_51 + 1*antag_agg_52 + 1*antag_agg_60 +  1*antag_agg_61 + 1*antag_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lantag_agg_10 =~ 1*antag_agg_10
+lantag_agg_11 =~ 1*antag_agg_11
+lantag_agg_12 =~ 1*antag_agg_12
+lantag_agg_20 =~ 1*antag_agg_20
+lantag_agg_21 =~ 1*antag_agg_21
+lantag_agg_22 =~ 1*antag_agg_22
+lantag_agg_30 =~ 1*antag_agg_30
+lantag_agg_31 =~ 1*antag_agg_31
+lantag_agg_32 =~ 1*antag_agg_32
+lantag_agg_40 =~ 1*antag_agg_40
+lantag_agg_41 =~ 1*antag_agg_41
+lantag_agg_42 =~ 1*antag_agg_42
+lantag_agg_50 =~ 1*antag_agg_50
+lantag_agg_51 =~ 1*antag_agg_51
+lantag_agg_52 =~ 1*antag_agg_52
+lantag_agg_60 =~ 1*antag_agg_60
+lantag_agg_61 =~ 1*antag_agg_61
+lantag_agg_62 =~ 1*antag_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lantag_agg_11 ~ "n11"*lantag_agg_10 + "n12"*ldiam_state_10
+lantag_agg_12 ~ "n11"*lantag_agg_11 + "n12"*ldiam_state_11
+lantag_agg_20 ~ "n13"*lantag_agg_12 + "n14"*ldiam_state_12
+lantag_agg_21 ~ "n11"*lantag_agg_20 + "n12"*ldiam_state_20
+lantag_agg_22 ~ "n11"*lantag_agg_21 + "n12"*ldiam_state_21
+lantag_agg_30 ~ "n13"*lantag_agg_22 + "n14"*ldiam_state_22
+lantag_agg_31 ~ "n11"*lantag_agg_30 + "n12"*ldiam_state_30
+lantag_agg_32 ~ "n11"*lantag_agg_31 + "n12"*ldiam_state_31
+lantag_agg_40 ~ "n13"*lantag_agg_32 + "n14"*ldiam_state_32
+lantag_agg_41 ~ "n11"*lantag_agg_40 + "n15"*ldiam_state_40
+lantag_agg_42 ~ "n11"*lantag_agg_41 + "n15"*ldiam_state_41
+lantag_agg_50 ~ "n13"*lantag_agg_42 + "n14"*ldiam_state_42
+lantag_agg_51 ~ "n11"*lantag_agg_50 + "n15"*ldiam_state_50
+lantag_agg_52 ~ "n11"*lantag_agg_51 + "n15"*ldiam_state_51
+lantag_agg_60 ~ "n13"*lantag_agg_52 + "n14"*ldiam_state_52
+lantag_agg_61 ~ "n11"*lantag_agg_60 + "n15"*ldiam_state_60
+lantag_agg_62 ~ "n11"*lantag_agg_61 + "n15"*ldiam_state_61
+ldiam_state_11 ~ "n21"*lantag_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lantag_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lantag_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lantag_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lantag_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lantag_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lantag_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lantag_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lantag_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n25"*lantag_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n25"*lantag_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lantag_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n25"*lantag_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n25"*lantag_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lantag_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n25"*lantag_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n25"*lantag_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lantag_agg_10 ~~ lantag_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lantag_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lantag_agg_11 ~~ "res.N.1"*lantag_agg_11
+lantag_agg_12 ~~ "res.N.1"*lantag_agg_12
+lantag_agg_21 ~~ "res.N.1"*lantag_agg_21
+lantag_agg_22 ~~ "res.N.1"*lantag_agg_22
+lantag_agg_31 ~~ "res.N.1"*lantag_agg_31
+lantag_agg_32 ~~ "res.N.1"*lantag_agg_32
+lantag_agg_41 ~~ "res.N.1"*lantag_agg_41
+lantag_agg_42 ~~ "res.N.1"*lantag_agg_42
+lantag_agg_51 ~~ "res.N.1"*lantag_agg_51
+lantag_agg_52 ~~ "res.N.1"*lantag_agg_52
+lantag_agg_61 ~~ "res.N.1"*lantag_agg_61
+lantag_agg_62 ~~ "res.N.1"*lantag_agg_62
+lantag_agg_20 ~~ "res.N.2"*lantag_agg_20
+lantag_agg_30 ~~ "res.N.2"*lantag_agg_30
+lantag_agg_40 ~~ "res.N.2"*lantag_agg_40
+lantag_agg_50 ~~ "res.N.2"*lantag_agg_50
+lantag_agg_60 ~~ "res.N.2"*lantag_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lantag_agg_11 ~~"cov.N.1"*ldiam_state_11
+lantag_agg_12 ~~"cov.N.1"*ldiam_state_12
+lantag_agg_21 ~~"cov.N.1"*ldiam_state_21
+lantag_agg_22 ~~"cov.N.1"*ldiam_state_22
+lantag_agg_31 ~~"cov.N.1"*ldiam_state_31
+lantag_agg_32 ~~"cov.N.1"*ldiam_state_32
+lantag_agg_41 ~~"cov.N.3"*ldiam_state_41
+lantag_agg_42 ~~"cov.N.3"*ldiam_state_42
+lantag_agg_51 ~~"cov.N.3"*ldiam_state_51
+lantag_agg_52 ~~"cov.N.3"*ldiam_state_52
+lantag_agg_61 ~~"cov.N.3"*ldiam_state_61
+lantag_agg_62 ~~"cov.N.3"*ldiam_state_62
+lantag_agg_20 ~~"cov.N.2"*ldiam_state_20
+lantag_agg_30 ~~"cov.N.2"*ldiam_state_30
+lantag_agg_40 ~~"cov.N.2"*ldiam_state_40
+lantag_agg_50 ~~"cov.N.2"*ldiam_state_50
+lantag_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# list to store results
+results_list_notfix_dc_a <- list()
+
+# list to store fit objects
+fit_objects_notfix_dc_a <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_notfix_dc_a <- gsub("diam_state", variable, base_model_notfix_dc_a)
+  
+  fit_a2 <- lavaan::lavaan(current_model_notfix_dc_a, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_dc_a[[abbreviation]] <- fit_a2
+  
+  results_list_notfix_dc_a[[abbreviation]] <- summary(fit_a2, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_a2 <- lapply(fit_objects_notfix_dc_a, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+```
+
+### Narcissistic Neuroticism
+
+```{r}
+# Base model string
+base_model_notfix_dc_n <- '
+# Random intercept for all measurement points
+RIe =~ 1*neuro_agg_10 + 1*neuro_agg_11 + 1*neuro_agg_12 + 1*neuro_agg_20 + 1*neuro_agg_21 + 1*neuro_agg_22 + 1*neuro_agg_30 + 1*neuro_agg_31 + 1*neuro_agg_32 + 1*neuro_agg_40 + 1*neuro_agg_41 + 1*neuro_agg_42 + 1*neuro_agg_50 + 1*neuro_agg_51 + 1*neuro_agg_52 + 1*neuro_agg_60 +  1*neuro_agg_61 + 1*neuro_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lneuro_agg_10 =~ 1*neuro_agg_10
+lneuro_agg_11 =~ 1*neuro_agg_11
+lneuro_agg_12 =~ 1*neuro_agg_12
+lneuro_agg_20 =~ 1*neuro_agg_20
+lneuro_agg_21 =~ 1*neuro_agg_21
+lneuro_agg_22 =~ 1*neuro_agg_22
+lneuro_agg_30 =~ 1*neuro_agg_30
+lneuro_agg_31 =~ 1*neuro_agg_31
+lneuro_agg_32 =~ 1*neuro_agg_32
+lneuro_agg_40 =~ 1*neuro_agg_40
+lneuro_agg_41 =~ 1*neuro_agg_41
+lneuro_agg_42 =~ 1*neuro_agg_42
+lneuro_agg_50 =~ 1*neuro_agg_50
+lneuro_agg_51 =~ 1*neuro_agg_51
+lneuro_agg_52 =~ 1*neuro_agg_52
+lneuro_agg_60 =~ 1*neuro_agg_60
+lneuro_agg_61 =~ 1*neuro_agg_61
+lneuro_agg_62 =~ 1*neuro_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lneuro_agg_11 ~ "n11"*lneuro_agg_10 + "n12"*ldiam_state_10
+lneuro_agg_12 ~ "n11"*lneuro_agg_11 + "n12"*ldiam_state_11
+lneuro_agg_20 ~ "n13"*lneuro_agg_12 + "n14"*ldiam_state_12
+lneuro_agg_21 ~ "n11"*lneuro_agg_20 + "n12"*ldiam_state_20
+lneuro_agg_22 ~ "n11"*lneuro_agg_21 + "n12"*ldiam_state_21
+lneuro_agg_30 ~ "n13"*lneuro_agg_22 + "n14"*ldiam_state_22
+lneuro_agg_31 ~ "n11"*lneuro_agg_30 + "n12"*ldiam_state_30
+lneuro_agg_32 ~ "n11"*lneuro_agg_31 + "n12"*ldiam_state_31
+lneuro_agg_40 ~ "n13"*lneuro_agg_32 + "n14"*ldiam_state_32
+lneuro_agg_41 ~ "n11"*lneuro_agg_40 + "n15"*ldiam_state_40
+lneuro_agg_42 ~ "n11"*lneuro_agg_41 + "n15"*ldiam_state_41
+lneuro_agg_50 ~ "n13"*lneuro_agg_42 + "n14"*ldiam_state_42
+lneuro_agg_51 ~ "n11"*lneuro_agg_50 + "n15"*ldiam_state_50
+lneuro_agg_52 ~ "n11"*lneuro_agg_51 + "n15"*ldiam_state_51
+lneuro_agg_60 ~ "n13"*lneuro_agg_52 + "n14"*ldiam_state_52
+lneuro_agg_61 ~ "n11"*lneuro_agg_60 + "n15"*ldiam_state_60
+lneuro_agg_62 ~ "n11"*lneuro_agg_61 + "n15"*ldiam_state_61
+ldiam_state_11 ~ "n21"*lneuro_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lneuro_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lneuro_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lneuro_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lneuro_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lneuro_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lneuro_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lneuro_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lneuro_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n25"*lneuro_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n25"*lneuro_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lneuro_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n25"*lneuro_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n25"*lneuro_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lneuro_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n25"*lneuro_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n25"*lneuro_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lneuro_agg_10 ~~ lneuro_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lneuro_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lneuro_agg_11 ~~ "res.N.1"*lneuro_agg_11
+lneuro_agg_12 ~~ "res.N.1"*lneuro_agg_12
+lneuro_agg_21 ~~ "res.N.1"*lneuro_agg_21
+lneuro_agg_22 ~~ "res.N.1"*lneuro_agg_22
+lneuro_agg_31 ~~ "res.N.1"*lneuro_agg_31
+lneuro_agg_32 ~~ "res.N.1"*lneuro_agg_32
+lneuro_agg_41 ~~ "res.N.1"*lneuro_agg_41
+lneuro_agg_42 ~~ "res.N.1"*lneuro_agg_42
+lneuro_agg_51 ~~ "res.N.1"*lneuro_agg_51
+lneuro_agg_52 ~~ "res.N.1"*lneuro_agg_52
+lneuro_agg_61 ~~ "res.N.1"*lneuro_agg_61
+lneuro_agg_62 ~~ "res.N.1"*lneuro_agg_62
+lneuro_agg_20 ~~ "res.N.2"*lneuro_agg_20
+lneuro_agg_30 ~~ "res.N.2"*lneuro_agg_30
+lneuro_agg_40 ~~ "res.N.2"*lneuro_agg_40
+lneuro_agg_50 ~~ "res.N.2"*lneuro_agg_50
+lneuro_agg_60 ~~ "res.N.2"*lneuro_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lneuro_agg_11 ~~"cov.N.1"*ldiam_state_11
+lneuro_agg_12 ~~"cov.N.1"*ldiam_state_12
+lneuro_agg_21 ~~"cov.N.1"*ldiam_state_21
+lneuro_agg_22 ~~"cov.N.1"*ldiam_state_22
+lneuro_agg_31 ~~"cov.N.1"*ldiam_state_31
+lneuro_agg_32 ~~"cov.N.1"*ldiam_state_32
+lneuro_agg_41 ~~"cov.N.3"*ldiam_state_41
+lneuro_agg_42 ~~"cov.N.3"*ldiam_state_42
+lneuro_agg_51 ~~"cov.N.3"*ldiam_state_51
+lneuro_agg_52 ~~"cov.N.3"*ldiam_state_52
+lneuro_agg_61 ~~"cov.N.3"*ldiam_state_61
+lneuro_agg_62 ~~"cov.N.3"*ldiam_state_62
+lneuro_agg_20 ~~"cov.N.2"*ldiam_state_20
+lneuro_agg_30 ~~"cov.N.2"*ldiam_state_30
+lneuro_agg_40 ~~"cov.N.2"*ldiam_state_40
+lneuro_agg_50 ~~"cov.N.2"*ldiam_state_50
+lneuro_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# list to store results
+results_list_notfix_dc_n <- list()
+
+# list to store fit objects
+fit_objects_notfix_dc_n <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_notfix_dc_n <- gsub("diam_state", variable, base_model_notfix_dc_n)
+  
+  fit_n2 <- lavaan::lavaan(current_model_notfix_dc_n, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_dc_n[[abbreviation]] <- fit_n2
+  
+  results_list_notfix_dc_n[[abbreviation]] <- summary(fit_n2, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_n2 <- lapply(fit_objects_notfix_dc_n, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+```
+
+
+# 2. Single Coupling 
+
+# 2.1. Narcissism State to Situation Perception
+
+# 2.1.1 Fix across ALL sessions
+
+### Agentic Extraversion
+
+```{r}
+# Base model string
+base_model_sc_1_e <- '
+# Random intercept for all measurement points
+RIe =~ 1*extra_agg_10 + 1*extra_agg_11 + 1*extra_agg_12 + 1*extra_agg_20 + 1*extra_agg_21 + 1*extra_agg_22 + 1*extra_agg_30 + 1*extra_agg_31 + 1*extra_agg_32 + 1*extra_agg_40 + 1*extra_agg_41 + 1*extra_agg_42 + 1*extra_agg_50 + 1*extra_agg_51 + 1*extra_agg_52 + 1*extra_agg_60 +  1*extra_agg_61 + 1*extra_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lextra_agg_10 =~ 1*extra_agg_10
+lextra_agg_11 =~ 1*extra_agg_11
+lextra_agg_12 =~ 1*extra_agg_12
+lextra_agg_20 =~ 1*extra_agg_20
+lextra_agg_21 =~ 1*extra_agg_21
+lextra_agg_22 =~ 1*extra_agg_22
+lextra_agg_30 =~ 1*extra_agg_30
+lextra_agg_31 =~ 1*extra_agg_31
+lextra_agg_32 =~ 1*extra_agg_32
+lextra_agg_40 =~ 1*extra_agg_40
+lextra_agg_41 =~ 1*extra_agg_41
+lextra_agg_42 =~ 1*extra_agg_42
+lextra_agg_50 =~ 1*extra_agg_50
+lextra_agg_51 =~ 1*extra_agg_51
+lextra_agg_52 =~ 1*extra_agg_52
+lextra_agg_60 =~ 1*extra_agg_60
+lextra_agg_61 =~ 1*extra_agg_61
+lextra_agg_62 =~ 1*extra_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lextra_agg_11 ~ "n11"*lextra_agg_10 + "n12"*ldiam_state_10
+lextra_agg_12 ~ "n11"*lextra_agg_11 + "n12"*ldiam_state_11
+lextra_agg_20 ~ "n13"*lextra_agg_12 + "n14"*ldiam_state_12
+lextra_agg_21 ~ "n11"*lextra_agg_20 + "n12"*ldiam_state_20
+lextra_agg_22 ~ "n11"*lextra_agg_21 + "n12"*ldiam_state_21
+lextra_agg_30 ~ "n13"*lextra_agg_22 + "n14"*ldiam_state_22
+lextra_agg_31 ~ "n11"*lextra_agg_30 + "n12"*ldiam_state_30
+lextra_agg_32 ~ "n11"*lextra_agg_31 + "n12"*ldiam_state_31
+lextra_agg_40 ~ "n13"*lextra_agg_32 + "n14"*ldiam_state_32
+lextra_agg_41 ~ "n11"*lextra_agg_40 + "n12"*ldiam_state_40
+lextra_agg_42 ~ "n11"*lextra_agg_41 + "n12"*ldiam_state_41
+lextra_agg_50 ~ "n13"*lextra_agg_42 + "n14"*ldiam_state_42
+lextra_agg_51 ~ "n11"*lextra_agg_50 + "n12"*ldiam_state_50
+lextra_agg_52 ~ "n11"*lextra_agg_51 + "n12"*ldiam_state_51
+lextra_agg_60 ~ "n13"*lextra_agg_52 + "n14"*ldiam_state_52
+lextra_agg_61 ~ "n11"*lextra_agg_60 + "n12"*ldiam_state_60
+lextra_agg_62 ~ "n11"*lextra_agg_61 + "n12"*ldiam_state_61
+ldiam_state_11 ~ "n22"*ldiam_state_10
+ldiam_state_12 ~ "n22"*ldiam_state_11
+ldiam_state_20 ~ "n24"*ldiam_state_12
+ldiam_state_21 ~ "n22"*ldiam_state_20
+ldiam_state_22 ~ "n22"*ldiam_state_21
+ldiam_state_30 ~ "n24"*ldiam_state_22
+ldiam_state_31 ~ "n22"*ldiam_state_30
+ldiam_state_32 ~ "n22"*ldiam_state_31
+ldiam_state_40 ~ "n24"*ldiam_state_32
+ldiam_state_41 ~ "n22"*ldiam_state_40
+ldiam_state_42 ~ "n22"*ldiam_state_41
+ldiam_state_50 ~ "n24"*ldiam_state_42
+ldiam_state_51 ~ "n22"*ldiam_state_50
+ldiam_state_52 ~ "n22"*ldiam_state_51
+ldiam_state_60 ~ "n24"*ldiam_state_52
+ldiam_state_61 ~ "n22"*ldiam_state_60
+ldiam_state_62 ~ "n22"*ldiam_state_61
+
+# Initial variances
+lextra_agg_10 ~~ lextra_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lextra_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lextra_agg_11 ~~ "res.N.1"*lextra_agg_11
+lextra_agg_12 ~~ "res.N.1"*lextra_agg_12
+lextra_agg_21 ~~ "res.N.1"*lextra_agg_21
+lextra_agg_22 ~~ "res.N.1"*lextra_agg_22
+lextra_agg_31 ~~ "res.N.1"*lextra_agg_31
+lextra_agg_32 ~~ "res.N.1"*lextra_agg_32
+lextra_agg_41 ~~ "res.N.1"*lextra_agg_41
+lextra_agg_42 ~~ "res.N.1"*lextra_agg_42
+lextra_agg_51 ~~ "res.N.1"*lextra_agg_51
+lextra_agg_52 ~~ "res.N.1"*lextra_agg_52
+lextra_agg_61 ~~ "res.N.1"*lextra_agg_61
+lextra_agg_62 ~~ "res.N.1"*lextra_agg_62
+lextra_agg_20 ~~ "res.N.2"*lextra_agg_20
+lextra_agg_30 ~~ "res.N.2"*lextra_agg_30
+lextra_agg_40 ~~ "res.N.2"*lextra_agg_40
+lextra_agg_50 ~~ "res.N.2"*lextra_agg_50
+lextra_agg_60 ~~ "res.N.2"*lextra_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+
+#Dynamic Error Covarainces
+lextra_agg_11 ~~"cov.N.1"*ldiam_state_11
+lextra_agg_12 ~~"cov.N.1"*ldiam_state_12
+lextra_agg_21 ~~"cov.N.1"*ldiam_state_21
+lextra_agg_22 ~~"cov.N.1"*ldiam_state_22
+lextra_agg_31 ~~"cov.N.1"*ldiam_state_31
+lextra_agg_32 ~~"cov.N.1"*ldiam_state_32
+lextra_agg_41 ~~"cov.N.1"*ldiam_state_41
+lextra_agg_42 ~~"cov.N.1"*ldiam_state_42
+lextra_agg_51 ~~"cov.N.1"*ldiam_state_51
+lextra_agg_52 ~~"cov.N.1"*ldiam_state_52
+lextra_agg_61 ~~"cov.N.1"*ldiam_state_61
+lextra_agg_62 ~~"cov.N.1"*ldiam_state_62
+lextra_agg_20 ~~"cov.N.2"*ldiam_state_20
+lextra_agg_30 ~~"cov.N.2"*ldiam_state_30
+lextra_agg_40 ~~"cov.N.2"*ldiam_state_40
+lextra_agg_50 ~~"cov.N.2"*ldiam_state_50
+lextra_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_fix_sc_1_e <- list()
+
+# list to store fit objects
+fit_objects_fix_sc_1_e <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_1_e <- gsub("diam_state", variable, base_model_sc_1_e)
+  
+  fit_e1_sc <- lavaan::lavaan(current_model_sc_1_e, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_fix_sc_1_e[[abbreviation]] <- fit_e1_sc
+  
+  results_list_fix_sc_1_e[[abbreviation]] <- summary(fit_e1_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_fix_sc_1_e <- lapply(fit_objects_fix_sc_1_e, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+```
+
+### Self-centered Antagonism
+
+```{r}
+# Base model string
+base_model_sc_1_a <- '
+# Random intercept for all measurement points
+RIe =~ 1*antag_agg_10 + 1*antag_agg_11 + 1*antag_agg_12 + 1*antag_agg_20 + 1*antag_agg_21 + 1*antag_agg_22 + 1*antag_agg_30 + 1*antag_agg_31 + 1*antag_agg_32 + 1*antag_agg_40 + 1*antag_agg_41 + 1*antag_agg_42 + 1*antag_agg_50 + 1*antag_agg_51 + 1*antag_agg_52 + 1*antag_agg_60 +  1*antag_agg_61 + 1*antag_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lantag_agg_10 =~ 1*antag_agg_10
+lantag_agg_11 =~ 1*antag_agg_11
+lantag_agg_12 =~ 1*antag_agg_12
+lantag_agg_20 =~ 1*antag_agg_20
+lantag_agg_21 =~ 1*antag_agg_21
+lantag_agg_22 =~ 1*antag_agg_22
+lantag_agg_30 =~ 1*antag_agg_30
+lantag_agg_31 =~ 1*antag_agg_31
+lantag_agg_32 =~ 1*antag_agg_32
+lantag_agg_40 =~ 1*antag_agg_40
+lantag_agg_41 =~ 1*antag_agg_41
+lantag_agg_42 =~ 1*antag_agg_42
+lantag_agg_50 =~ 1*antag_agg_50
+lantag_agg_51 =~ 1*antag_agg_51
+lantag_agg_52 =~ 1*antag_agg_52
+lantag_agg_60 =~ 1*antag_agg_60
+lantag_agg_61 =~ 1*antag_agg_61
+lantag_agg_62 =~ 1*antag_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lantag_agg_11 ~ "n11"*lantag_agg_10 + "n12"*ldiam_state_10
+lantag_agg_12 ~ "n11"*lantag_agg_11 + "n12"*ldiam_state_11
+lantag_agg_20 ~ "n13"*lantag_agg_12 + "n14"*ldiam_state_12
+lantag_agg_21 ~ "n11"*lantag_agg_20 + "n12"*ldiam_state_20
+lantag_agg_22 ~ "n11"*lantag_agg_21 + "n12"*ldiam_state_21
+lantag_agg_30 ~ "n13"*lantag_agg_22 + "n14"*ldiam_state_22
+lantag_agg_31 ~ "n11"*lantag_agg_30 + "n12"*ldiam_state_30
+lantag_agg_32 ~ "n11"*lantag_agg_31 + "n12"*ldiam_state_31
+lantag_agg_40 ~ "n13"*lantag_agg_32 + "n14"*ldiam_state_32
+lantag_agg_41 ~ "n11"*lantag_agg_40 + "n12"*ldiam_state_40
+lantag_agg_42 ~ "n11"*lantag_agg_41 + "n12"*ldiam_state_41
+lantag_agg_50 ~ "n13"*lantag_agg_42 + "n14"*ldiam_state_42
+lantag_agg_51 ~ "n11"*lantag_agg_50 + "n12"*ldiam_state_50
+lantag_agg_52 ~ "n11"*lantag_agg_51 + "n12"*ldiam_state_51
+lantag_agg_60 ~ "n13"*lantag_agg_52 + "n14"*ldiam_state_52
+lantag_agg_61 ~ "n11"*lantag_agg_60 + "n12"*ldiam_state_60
+lantag_agg_62 ~ "n11"*lantag_agg_61 + "n12"*ldiam_state_61
+ldiam_state_11 ~ "n22"*ldiam_state_10
+ldiam_state_12 ~ "n22"*ldiam_state_11
+ldiam_state_20 ~ "n24"*ldiam_state_12
+ldiam_state_21 ~ "n22"*ldiam_state_20
+ldiam_state_22 ~ "n22"*ldiam_state_21
+ldiam_state_30 ~ "n24"*ldiam_state_22
+ldiam_state_31 ~ "n22"*ldiam_state_30
+ldiam_state_32 ~ "n22"*ldiam_state_31
+ldiam_state_40 ~ "n24"*ldiam_state_32
+ldiam_state_41 ~ "n22"*ldiam_state_40
+ldiam_state_42 ~ "n22"*ldiam_state_41
+ldiam_state_50 ~ "n24"*ldiam_state_42
+ldiam_state_51 ~ "n22"*ldiam_state_50
+ldiam_state_52 ~ "n22"*ldiam_state_51
+ldiam_state_60 ~ "n24"*ldiam_state_52
+ldiam_state_61 ~ "n22"*ldiam_state_60
+ldiam_state_62 ~ "n22"*ldiam_state_61
+
+# Initial variances
+lantag_agg_10 ~~ lantag_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lantag_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lantag_agg_11 ~~ "res.N.1"*lantag_agg_11
+lantag_agg_12 ~~ "res.N.1"*lantag_agg_12
+lantag_agg_21 ~~ "res.N.1"*lantag_agg_21
+lantag_agg_22 ~~ "res.N.1"*lantag_agg_22
+lantag_agg_31 ~~ "res.N.1"*lantag_agg_31
+lantag_agg_32 ~~ "res.N.1"*lantag_agg_32
+lantag_agg_41 ~~ "res.N.1"*lantag_agg_41
+lantag_agg_42 ~~ "res.N.1"*lantag_agg_42
+lantag_agg_51 ~~ "res.N.1"*lantag_agg_51
+lantag_agg_52 ~~ "res.N.1"*lantag_agg_52
+lantag_agg_61 ~~ "res.N.1"*lantag_agg_61
+lantag_agg_62 ~~ "res.N.1"*lantag_agg_62
+lantag_agg_20 ~~ "res.N.2"*lantag_agg_20
+lantag_agg_30 ~~ "res.N.2"*lantag_agg_30
+lantag_agg_40 ~~ "res.N.2"*lantag_agg_40
+lantag_agg_50 ~~ "res.N.2"*lantag_agg_50
+lantag_agg_60 ~~ "res.N.2"*lantag_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+
+
+#Dynamic Error Covarainces
+lantag_agg_11 ~~"cov.N.1"*ldiam_state_11
+lantag_agg_12 ~~"cov.N.1"*ldiam_state_12
+lantag_agg_21 ~~"cov.N.1"*ldiam_state_21
+lantag_agg_22 ~~"cov.N.1"*ldiam_state_22
+lantag_agg_31 ~~"cov.N.1"*ldiam_state_31
+lantag_agg_32 ~~"cov.N.1"*ldiam_state_32
+lantag_agg_41 ~~"cov.N.1"*ldiam_state_41
+lantag_agg_42 ~~"cov.N.1"*ldiam_state_42
+lantag_agg_51 ~~"cov.N.1"*ldiam_state_51
+lantag_agg_52 ~~"cov.N.1"*ldiam_state_52
+lantag_agg_61 ~~"cov.N.1"*ldiam_state_61
+lantag_agg_62 ~~"cov.N.1"*ldiam_state_62
+lantag_agg_20 ~~"cov.N.2"*ldiam_state_20
+lantag_agg_30 ~~"cov.N.2"*ldiam_state_30
+lantag_agg_40 ~~"cov.N.2"*ldiam_state_40
+lantag_agg_50 ~~"cov.N.2"*ldiam_state_50
+lantag_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_fix_sc_1_a <- list()
+
+# list to store fit objects
+fit_objects_fix_sc_1_a <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_1_a <- gsub("diam_state", variable, base_model_sc_1_a)
+  
+  fit_a1_sc <- lavaan::lavaan(current_model_sc_1_a, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_fix_sc_1_a[[abbreviation]] <- fit_a1_sc
+  
+  results_list_fix_sc_1_a[[abbreviation]] <- summary(fit_a1_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_fix_sc_1_a <- lapply(fit_objects_fix_sc_1_a, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+### Narcissistic Neuroticism
+
+```{r}
+# Base model string
+base_model_sc_1_n <- '
+# Random intercept for all measurement points
+RIe =~ 1*neuro_agg_10 + 1*neuro_agg_11 + 1*neuro_agg_12 + 1*neuro_agg_20 + 1*neuro_agg_21 + 1*neuro_agg_22 + 1*neuro_agg_30 + 1*neuro_agg_31 + 1*neuro_agg_32 + 1*neuro_agg_40 + 1*neuro_agg_41 + 1*neuro_agg_42 + 1*neuro_agg_50 + 1*neuro_agg_51 + 1*neuro_agg_52 + 1*neuro_agg_60 +  1*neuro_agg_61 + 1*neuro_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lneuro_agg_10 =~ 1*neuro_agg_10
+lneuro_agg_11 =~ 1*neuro_agg_11
+lneuro_agg_12 =~ 1*neuro_agg_12
+lneuro_agg_20 =~ 1*neuro_agg_20
+lneuro_agg_21 =~ 1*neuro_agg_21
+lneuro_agg_22 =~ 1*neuro_agg_22
+lneuro_agg_30 =~ 1*neuro_agg_30
+lneuro_agg_31 =~ 1*neuro_agg_31
+lneuro_agg_32 =~ 1*neuro_agg_32
+lneuro_agg_40 =~ 1*neuro_agg_40
+lneuro_agg_41 =~ 1*neuro_agg_41
+lneuro_agg_42 =~ 1*neuro_agg_42
+lneuro_agg_50 =~ 1*neuro_agg_50
+lneuro_agg_51 =~ 1*neuro_agg_51
+lneuro_agg_52 =~ 1*neuro_agg_52
+lneuro_agg_60 =~ 1*neuro_agg_60
+lneuro_agg_61 =~ 1*neuro_agg_61
+lneuro_agg_62 =~ 1*neuro_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lneuro_agg_11 ~ "n11"*lneuro_agg_10 + "n12"*ldiam_state_10
+lneuro_agg_12 ~ "n11"*lneuro_agg_11 + "n12"*ldiam_state_11
+lneuro_agg_20 ~ "n13"*lneuro_agg_12 + "n14"*ldiam_state_12
+lneuro_agg_21 ~ "n11"*lneuro_agg_20 + "n12"*ldiam_state_20
+lneuro_agg_22 ~ "n11"*lneuro_agg_21 + "n12"*ldiam_state_21
+lneuro_agg_30 ~ "n13"*lneuro_agg_22 + "n14"*ldiam_state_22
+lneuro_agg_31 ~ "n11"*lneuro_agg_30 + "n12"*ldiam_state_30
+lneuro_agg_32 ~ "n11"*lneuro_agg_31 + "n12"*ldiam_state_31
+lneuro_agg_40 ~ "n13"*lneuro_agg_32 + "n14"*ldiam_state_32
+lneuro_agg_41 ~ "n11"*lneuro_agg_40 + "n12"*ldiam_state_40
+lneuro_agg_42 ~ "n11"*lneuro_agg_41 + "n12"*ldiam_state_41
+lneuro_agg_50 ~ "n13"*lneuro_agg_42 + "n14"*ldiam_state_42
+lneuro_agg_51 ~ "n11"*lneuro_agg_50 + "n12"*ldiam_state_50
+lneuro_agg_52 ~ "n11"*lneuro_agg_51 + "n12"*ldiam_state_51
+lneuro_agg_60 ~ "n13"*lneuro_agg_52 + "n14"*ldiam_state_52
+lneuro_agg_61 ~ "n11"*lneuro_agg_60 + "n12"*ldiam_state_60
+lneuro_agg_62 ~ "n11"*lneuro_agg_61 + "n12"*ldiam_state_61
+ldiam_state_11 ~ "n22"*ldiam_state_10
+ldiam_state_12 ~ "n22"*ldiam_state_11
+ldiam_state_20 ~ "n24"*ldiam_state_12
+ldiam_state_21 ~ "n22"*ldiam_state_20
+ldiam_state_22 ~ "n22"*ldiam_state_21
+ldiam_state_30 ~ "n24"*ldiam_state_22
+ldiam_state_31 ~ "n22"*ldiam_state_30
+ldiam_state_32 ~ "n22"*ldiam_state_31
+ldiam_state_40 ~ "n24"*ldiam_state_32
+ldiam_state_41 ~ "n22"*ldiam_state_40
+ldiam_state_42 ~ "n22"*ldiam_state_41
+ldiam_state_50 ~ "n24"*ldiam_state_42
+ldiam_state_51 ~ "n22"*ldiam_state_50
+ldiam_state_52 ~ "n22"*ldiam_state_51
+ldiam_state_60 ~ "n24"*ldiam_state_52
+ldiam_state_61 ~ "n22"*ldiam_state_60
+ldiam_state_62 ~ "n22"*ldiam_state_61
+
+# Initial variances
+lneuro_agg_10 ~~ lneuro_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lneuro_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lneuro_agg_11 ~~ "res.N.1"*lneuro_agg_11
+lneuro_agg_12 ~~ "res.N.1"*lneuro_agg_12
+lneuro_agg_21 ~~ "res.N.1"*lneuro_agg_21
+lneuro_agg_22 ~~ "res.N.1"*lneuro_agg_22
+lneuro_agg_31 ~~ "res.N.1"*lneuro_agg_31
+lneuro_agg_32 ~~ "res.N.1"*lneuro_agg_32
+lneuro_agg_41 ~~ "res.N.1"*lneuro_agg_41
+lneuro_agg_42 ~~ "res.N.1"*lneuro_agg_42
+lneuro_agg_51 ~~ "res.N.1"*lneuro_agg_51
+lneuro_agg_52 ~~ "res.N.1"*lneuro_agg_52
+lneuro_agg_61 ~~ "res.N.1"*lneuro_agg_61
+lneuro_agg_62 ~~ "res.N.1"*lneuro_agg_62
+lneuro_agg_20 ~~ "res.N.2"*lneuro_agg_20
+lneuro_agg_30 ~~ "res.N.2"*lneuro_agg_30
+lneuro_agg_40 ~~ "res.N.2"*lneuro_agg_40
+lneuro_agg_50 ~~ "res.N.2"*lneuro_agg_50
+lneuro_agg_60 ~~ "res.N.2"*lneuro_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lneuro_agg_11 ~~"cov.N.1"*ldiam_state_11
+lneuro_agg_12 ~~"cov.N.1"*ldiam_state_12
+lneuro_agg_21 ~~"cov.N.1"*ldiam_state_21
+lneuro_agg_22 ~~"cov.N.1"*ldiam_state_22
+lneuro_agg_31 ~~"cov.N.1"*ldiam_state_31
+lneuro_agg_32 ~~"cov.N.1"*ldiam_state_32
+lneuro_agg_41 ~~"cov.N.1"*ldiam_state_41
+lneuro_agg_42 ~~"cov.N.1"*ldiam_state_42
+lneuro_agg_51 ~~"cov.N.1"*ldiam_state_51
+lneuro_agg_52 ~~"cov.N.1"*ldiam_state_52
+lneuro_agg_61 ~~"cov.N.1"*ldiam_state_61
+lneuro_agg_62 ~~"cov.N.1"*ldiam_state_62
+lneuro_agg_20 ~~"cov.N.2"*ldiam_state_20
+lneuro_agg_30 ~~"cov.N.2"*ldiam_state_30
+lneuro_agg_40 ~~"cov.N.2"*ldiam_state_40
+lneuro_agg_50 ~~"cov.N.2"*ldiam_state_50
+lneuro_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_fix_sc_1_n <- list()
+
+# list to store fit objects
+fit_objects_fix_sc_1_n <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_1_n <- gsub("diam_state", variable, base_model_sc_1_n)
+  
+  fit_n1_sc <- lavaan::lavaan(current_model_sc_1_n, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_fix_sc_1_n[[abbreviation]] <- fit_n1_sc
+  
+  results_list_fix_sc_1_n[[abbreviation]] <- summary(fit_n1_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_fix_sc_1_n <- lapply(fit_objects_fix_sc_1_n, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+
+# 2.1.2 Fix across 3 Sessions
+
+### Agentic Extraversion
+
+```{r}
+# Base model string
+base_model_sc_notfix_1_e <- '
+# Random intercept for all measurement points
+RIe =~ 1*extra_agg_10 + 1*extra_agg_11 + 1*extra_agg_12 + 1*extra_agg_20 + 1*extra_agg_21 + 1*extra_agg_22 + 1*extra_agg_30 + 1*extra_agg_31 + 1*extra_agg_32 + 1*extra_agg_40 + 1*extra_agg_41 + 1*extra_agg_42 + 1*extra_agg_50 + 1*extra_agg_51 + 1*extra_agg_52 + 1*extra_agg_60 +  1*extra_agg_61 + 1*extra_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lextra_agg_10 =~ 1*extra_agg_10
+lextra_agg_11 =~ 1*extra_agg_11
+lextra_agg_12 =~ 1*extra_agg_12
+lextra_agg_20 =~ 1*extra_agg_20
+lextra_agg_21 =~ 1*extra_agg_21
+lextra_agg_22 =~ 1*extra_agg_22
+lextra_agg_30 =~ 1*extra_agg_30
+lextra_agg_31 =~ 1*extra_agg_31
+lextra_agg_32 =~ 1*extra_agg_32
+lextra_agg_40 =~ 1*extra_agg_40
+lextra_agg_41 =~ 1*extra_agg_41
+lextra_agg_42 =~ 1*extra_agg_42
+lextra_agg_50 =~ 1*extra_agg_50
+lextra_agg_51 =~ 1*extra_agg_51
+lextra_agg_52 =~ 1*extra_agg_52
+lextra_agg_60 =~ 1*extra_agg_60
+lextra_agg_61 =~ 1*extra_agg_61
+lextra_agg_62 =~ 1*extra_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lextra_agg_11 ~ "n11"*lextra_agg_10 + "n12"*ldiam_state_10
+lextra_agg_12 ~ "n11"*lextra_agg_11 + "n12"*ldiam_state_11
+lextra_agg_20 ~ "n13"*lextra_agg_12 + "n14"*ldiam_state_12
+lextra_agg_21 ~ "n11"*lextra_agg_20 + "n12"*ldiam_state_20
+lextra_agg_22 ~ "n11"*lextra_agg_21 + "n12"*ldiam_state_21
+lextra_agg_30 ~ "n13"*lextra_agg_22 + "n14"*ldiam_state_22
+lextra_agg_31 ~ "n11"*lextra_agg_30 + "n12"*ldiam_state_30
+lextra_agg_32 ~ "n11"*lextra_agg_31 + "n12"*ldiam_state_31
+lextra_agg_40 ~ "n13"*lextra_agg_32 + "n14"*ldiam_state_32
+lextra_agg_41 ~ "n11"*lextra_agg_40 + "n15"*ldiam_state_40
+lextra_agg_42 ~ "n11"*lextra_agg_41 + "n15"*ldiam_state_41
+lextra_agg_50 ~ "n13"*lextra_agg_42 + "n14"*ldiam_state_42
+lextra_agg_51 ~ "n11"*lextra_agg_50 + "n15"*ldiam_state_50
+lextra_agg_52 ~ "n11"*lextra_agg_51 + "n15"*ldiam_state_51
+lextra_agg_60 ~ "n13"*lextra_agg_52 + "n14"*ldiam_state_52
+lextra_agg_61 ~ "n11"*lextra_agg_60 + "n15"*ldiam_state_60
+lextra_agg_62 ~ "n11"*lextra_agg_61 + "n15"*ldiam_state_61
+ldiam_state_11 ~  "n22"*ldiam_state_10
+ldiam_state_12 ~  "n22"*ldiam_state_11
+ldiam_state_20 ~  "n24"*ldiam_state_12
+ldiam_state_21 ~  "n22"*ldiam_state_20
+ldiam_state_22 ~  "n22"*ldiam_state_21
+ldiam_state_30 ~  "n24"*ldiam_state_22
+ldiam_state_31 ~  "n22"*ldiam_state_30
+ldiam_state_32 ~  "n22"*ldiam_state_31
+ldiam_state_40 ~  "n24"*ldiam_state_32
+ldiam_state_41 ~  "n22"*ldiam_state_40
+ldiam_state_42 ~  "n22"*ldiam_state_41
+ldiam_state_50 ~  "n24"*ldiam_state_42
+ldiam_state_51 ~  "n22"*ldiam_state_50
+ldiam_state_52 ~  "n22"*ldiam_state_51
+ldiam_state_60 ~  "n24"*ldiam_state_52
+ldiam_state_61 ~  "n22"*ldiam_state_60
+ldiam_state_62 ~  "n22"*ldiam_state_61
+
+# Initial variances
+lextra_agg_10 ~~ lextra_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lextra_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lextra_agg_11 ~~ "res.N.1"*lextra_agg_11
+lextra_agg_12 ~~ "res.N.1"*lextra_agg_12
+lextra_agg_21 ~~ "res.N.1"*lextra_agg_21
+lextra_agg_22 ~~ "res.N.1"*lextra_agg_22
+lextra_agg_31 ~~ "res.N.1"*lextra_agg_31
+lextra_agg_32 ~~ "res.N.1"*lextra_agg_32
+lextra_agg_41 ~~ "res.N.1"*lextra_agg_41
+lextra_agg_42 ~~ "res.N.1"*lextra_agg_42
+lextra_agg_51 ~~ "res.N.1"*lextra_agg_51
+lextra_agg_52 ~~ "res.N.1"*lextra_agg_52
+lextra_agg_61 ~~ "res.N.1"*lextra_agg_61
+lextra_agg_62 ~~ "res.N.1"*lextra_agg_62
+lextra_agg_20 ~~ "res.N.2"*lextra_agg_20
+lextra_agg_30 ~~ "res.N.2"*lextra_agg_30
+lextra_agg_40 ~~ "res.N.2"*lextra_agg_40
+lextra_agg_50 ~~ "res.N.2"*lextra_agg_50
+lextra_agg_60 ~~ "res.N.2"*lextra_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+
+#Dynamic Error Covarainces
+lextra_agg_11 ~~"cov.N.1"*ldiam_state_11
+lextra_agg_12 ~~"cov.N.1"*ldiam_state_12
+lextra_agg_21 ~~"cov.N.1"*ldiam_state_21
+lextra_agg_22 ~~"cov.N.1"*ldiam_state_22
+lextra_agg_31 ~~"cov.N.1"*ldiam_state_31
+lextra_agg_32 ~~"cov.N.1"*ldiam_state_32
+lextra_agg_41 ~~"cov.N.3"*ldiam_state_41
+lextra_agg_42 ~~"cov.N.3"*ldiam_state_42
+lextra_agg_51 ~~"cov.N.3"*ldiam_state_51
+lextra_agg_52 ~~"cov.N.3"*ldiam_state_52
+lextra_agg_61 ~~"cov.N.3"*ldiam_state_61
+lextra_agg_62 ~~"cov.N.3"*ldiam_state_62
+lextra_agg_20 ~~"cov.N.2"*ldiam_state_20
+lextra_agg_30 ~~"cov.N.2"*ldiam_state_30
+lextra_agg_40 ~~"cov.N.2"*ldiam_state_40
+lextra_agg_50 ~~"cov.N.2"*ldiam_state_50
+lextra_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_notfix_sc_1_e <- list()
+
+# list to store fit objects
+fit_objects_notfix_sc_1_e <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_notfix_1_e <- gsub("diam_state", variable, base_model_sc_notfix_1_e)
+  
+  fit_e1_notfix_sc <- lavaan::lavaan( current_model_sc_notfix_1_e, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_sc_1_e[[abbreviation]] <- fit_e1_notfix_sc
+  
+  results_list_notfix_sc_1_e[[abbreviation]] <- summary(fit_e1_notfix_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_notfix_sc_1_e <- lapply(fit_objects_notfix_sc_1_e, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+### Self-centered Antagonism
+
+```{r}
+# Base model string
+base_model_sc_notfix_1_a <- '
+# Random intercept for all measurement points
+RIe =~ 1*antag_agg_10 + 1*antag_agg_11 + 1*antag_agg_12 + 1*antag_agg_20 + 1*antag_agg_21 + 1*antag_agg_22 + 1*antag_agg_30 + 1*antag_agg_31 + 1*antag_agg_32 + 1*antag_agg_40 + 1*antag_agg_41 + 1*antag_agg_42 + 1*antag_agg_50 + 1*antag_agg_51 + 1*antag_agg_52 + 1*antag_agg_60 +  1*antag_agg_61 + 1*antag_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lantag_agg_10 =~ 1*antag_agg_10
+lantag_agg_11 =~ 1*antag_agg_11
+lantag_agg_12 =~ 1*antag_agg_12
+lantag_agg_20 =~ 1*antag_agg_20
+lantag_agg_21 =~ 1*antag_agg_21
+lantag_agg_22 =~ 1*antag_agg_22
+lantag_agg_30 =~ 1*antag_agg_30
+lantag_agg_31 =~ 1*antag_agg_31
+lantag_agg_32 =~ 1*antag_agg_32
+lantag_agg_40 =~ 1*antag_agg_40
+lantag_agg_41 =~ 1*antag_agg_41
+lantag_agg_42 =~ 1*antag_agg_42
+lantag_agg_50 =~ 1*antag_agg_50
+lantag_agg_51 =~ 1*antag_agg_51
+lantag_agg_52 =~ 1*antag_agg_52
+lantag_agg_60 =~ 1*antag_agg_60
+lantag_agg_61 =~ 1*antag_agg_61
+lantag_agg_62 =~ 1*antag_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lantag_agg_11 ~ "n11"*lantag_agg_10 + "n12"*ldiam_state_10
+lantag_agg_12 ~ "n11"*lantag_agg_11 + "n12"*ldiam_state_11
+lantag_agg_20 ~ "n13"*lantag_agg_12 + "n14"*ldiam_state_12
+lantag_agg_21 ~ "n11"*lantag_agg_20 + "n12"*ldiam_state_20
+lantag_agg_22 ~ "n11"*lantag_agg_21 + "n12"*ldiam_state_21
+lantag_agg_30 ~ "n13"*lantag_agg_22 + "n14"*ldiam_state_22
+lantag_agg_31 ~ "n11"*lantag_agg_30 + "n12"*ldiam_state_30
+lantag_agg_32 ~ "n11"*lantag_agg_31 + "n12"*ldiam_state_31
+lantag_agg_40 ~ "n13"*lantag_agg_32 + "n14"*ldiam_state_32
+lantag_agg_41 ~ "n11"*lantag_agg_40 + "n15"*ldiam_state_40
+lantag_agg_42 ~ "n11"*lantag_agg_41 + "n15"*ldiam_state_41
+lantag_agg_50 ~ "n13"*lantag_agg_42 + "n14"*ldiam_state_42
+lantag_agg_51 ~ "n11"*lantag_agg_50 + "n15"*ldiam_state_50
+lantag_agg_52 ~ "n11"*lantag_agg_51 + "n15"*ldiam_state_51
+lantag_agg_60 ~ "n13"*lantag_agg_52 + "n14"*ldiam_state_52
+lantag_agg_61 ~ "n11"*lantag_agg_60 + "n15"*ldiam_state_60
+lantag_agg_62 ~ "n11"*lantag_agg_61 + "n15"*ldiam_state_61
+ldiam_state_11 ~  "n22"*ldiam_state_10
+ldiam_state_12 ~  "n22"*ldiam_state_11
+ldiam_state_20 ~  "n24"*ldiam_state_12
+ldiam_state_21 ~  "n22"*ldiam_state_20
+ldiam_state_22 ~  "n22"*ldiam_state_21
+ldiam_state_30 ~  "n24"*ldiam_state_22
+ldiam_state_31 ~  "n22"*ldiam_state_30
+ldiam_state_32 ~  "n22"*ldiam_state_31
+ldiam_state_40 ~  "n24"*ldiam_state_32
+ldiam_state_41 ~  "n22"*ldiam_state_40
+ldiam_state_42 ~  "n22"*ldiam_state_41
+ldiam_state_50 ~  "n24"*ldiam_state_42
+ldiam_state_51 ~  "n22"*ldiam_state_50
+ldiam_state_52 ~  "n22"*ldiam_state_51
+ldiam_state_60 ~  "n24"*ldiam_state_52
+ldiam_state_61 ~  "n22"*ldiam_state_60
+ldiam_state_62 ~  "n22"*ldiam_state_61
+
+# Initial variances
+lantag_agg_10 ~~ lantag_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lantag_agg_10 ~~ ldiam_state_10
+
+#antag_agg_10 ~~ 0*antag_agg_10 #we can fix them to zero, but the function does it automatically
+#antag_agg_11 ~~ 0*antag_agg_11
+#antag_agg_12 ~~ 0*antag_agg_12
+#antag_agg_21 ~~ 0*antag_agg_21
+#antag_agg_22 ~~ 0*antag_agg_22
+#antag_agg_31 ~~ 0*antag_agg_31
+#antag_agg_32 ~~ 0*antag_agg_32
+#antag_agg_41 ~~ 0*antag_agg_41
+#antag_agg_42 ~~ 0*antag_agg_42
+#antag_agg_51 ~~ 0*antag_agg_51
+#antag_agg_52 ~~ 0*antag_agg_52
+#antag_agg_61 ~~ 0*antag_agg_61
+#antag_agg_62 ~~ 0*antag_agg_62
+#antag_agg_20 ~~ 0*antag_agg_20
+#antag_agg_30 ~~ 0*antag_agg_30
+#antag_agg_40 ~~ 0*antag_agg_40
+#antag_agg_50 ~~ 0*antag_agg_50
+#antag_agg_60 ~~ 0*antag_agg_60
+#diam_state_10 ~~ 0*diam_state_10
+#diam_state_11 ~~ 0*diam_state_11
+#diam_state_12 ~~ 0*diam_state_12
+#diam_state_21 ~~ 0*diam_state_21
+#diam_state_22 ~~ 0*diam_state_22
+#diam_state_31 ~~ 0*diam_state_31
+#diam_state_32 ~~ 0*diam_state_32
+#diam_state_41 ~~ 0*diam_state_41
+#diam_state_42 ~~ 0*diam_state_42
+#diam_state_51 ~~ 0*diam_state_51
+#diam_state_52 ~~ 0*diam_state_52
+#diam_state_61 ~~ 0*diam_state_61
+#diam_state_62 ~~ 0*diam_state_62
+#diam_state_20 ~~ 0*diam_state_20
+#diam_state_30 ~~ 0*diam_state_30
+#diam_state_40 ~~ 0*diam_state_40
+#diam_state_50 ~~ 0*diam_state_50
+#diam_state_60 ~~ 0*diam_state_60
+
+# Dynamic error (residual) variances
+
+lantag_agg_11 ~~ "res.N.1"*lantag_agg_11
+lantag_agg_12 ~~ "res.N.1"*lantag_agg_12
+lantag_agg_21 ~~ "res.N.1"*lantag_agg_21
+lantag_agg_22 ~~ "res.N.1"*lantag_agg_22
+lantag_agg_31 ~~ "res.N.1"*lantag_agg_31
+lantag_agg_32 ~~ "res.N.1"*lantag_agg_32
+lantag_agg_41 ~~ "res.N.1"*lantag_agg_41
+lantag_agg_42 ~~ "res.N.1"*lantag_agg_42
+lantag_agg_51 ~~ "res.N.1"*lantag_agg_51
+lantag_agg_52 ~~ "res.N.1"*lantag_agg_52
+lantag_agg_61 ~~ "res.N.1"*lantag_agg_61
+lantag_agg_62 ~~ "res.N.1"*lantag_agg_62
+lantag_agg_20 ~~ "res.N.2"*lantag_agg_20
+lantag_agg_30 ~~ "res.N.2"*lantag_agg_30
+lantag_agg_40 ~~ "res.N.2"*lantag_agg_40
+lantag_agg_50 ~~ "res.N.2"*lantag_agg_50
+lantag_agg_60 ~~ "res.N.2"*lantag_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lantag_agg_11 ~~"cov.N.1"*ldiam_state_11
+lantag_agg_12 ~~"cov.N.1"*ldiam_state_12
+lantag_agg_21 ~~"cov.N.1"*ldiam_state_21
+lantag_agg_22 ~~"cov.N.1"*ldiam_state_22
+lantag_agg_31 ~~"cov.N.1"*ldiam_state_31
+lantag_agg_32 ~~"cov.N.1"*ldiam_state_32
+lantag_agg_41 ~~"cov.N.3"*ldiam_state_41
+lantag_agg_42 ~~"cov.N.3"*ldiam_state_42
+lantag_agg_51 ~~"cov.N.3"*ldiam_state_51
+lantag_agg_52 ~~"cov.N.3"*ldiam_state_52
+lantag_agg_61 ~~"cov.N.3"*ldiam_state_61
+lantag_agg_62 ~~"cov.N.3"*ldiam_state_62
+lantag_agg_20 ~~"cov.N.2"*ldiam_state_20
+lantag_agg_30 ~~"cov.N.2"*ldiam_state_30
+lantag_agg_40 ~~"cov.N.2"*ldiam_state_40
+lantag_agg_50 ~~"cov.N.2"*ldiam_state_50
+lantag_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_notfix_sc_1_a <- list()
+
+# list to store fit objects
+fit_objects_notfix_sc_1_a <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_notfix_1_a <- gsub("diam_state", variable, base_model_sc_notfix_1_a)
+  
+  fit_a1_notfix_sc <- lavaan::lavaan( current_model_sc_notfix_1_a, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_sc_1_a[[abbreviation]] <- fit_a1_notfix_sc
+  
+  results_list_notfix_sc_1_a[[abbreviation]] <- summary(fit_a1_notfix_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_notfix_sc_1_a <- lapply(fit_objects_notfix_sc_1_a, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+### Narcissitic Neuroticism
+
+
+##TEST THIS - bis der Modell fit gut ist testen und dann gucken 
+```{r}
+# Base model string
+base_model_sc_notfix_1_n <- '
+# Random intercept for all measurement points
+RIe =~ 1*neuro_agg_10 + 1*neuro_agg_11 + 1*neuro_agg_12 + 1*neuro_agg_20 + 1*neuro_agg_21 + 1*neuro_agg_22 + 1*neuro_agg_30 + 1*neuro_agg_31 + 1*neuro_agg_32 + 1*neuro_agg_40 + 1*neuro_agg_41 + 1*neuro_agg_42 + 1*neuro_agg_50 + 1*neuro_agg_51 + 1*neuro_agg_52 + 1*neuro_agg_60 +  1*neuro_agg_61 + 1*neuro_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lneuro_agg_10 =~ 1*neuro_agg_10
+lneuro_agg_11 =~ 1*neuro_agg_11
+lneuro_agg_12 =~ 1*neuro_agg_12
+lneuro_agg_20 =~ 1*neuro_agg_20
+lneuro_agg_21 =~ 1*neuro_agg_21
+lneuro_agg_22 =~ 1*neuro_agg_22
+lneuro_agg_30 =~ 1*neuro_agg_30
+lneuro_agg_31 =~ 1*neuro_agg_31
+lneuro_agg_32 =~ 1*neuro_agg_32
+lneuro_agg_40 =~ 1*neuro_agg_40
+lneuro_agg_41 =~ 1*neuro_agg_41
+lneuro_agg_42 =~ 1*neuro_agg_42
+lneuro_agg_50 =~ 1*neuro_agg_50
+lneuro_agg_51 =~ 1*neuro_agg_51
+lneuro_agg_52 =~ 1*neuro_agg_52
+lneuro_agg_60 =~ 1*neuro_agg_60
+lneuro_agg_61 =~ 1*neuro_agg_61
+lneuro_agg_62 =~ 1*neuro_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lneuro_agg_11 ~ "n11"*lneuro_agg_10 + "n12"*ldiam_state_10
+lneuro_agg_12 ~ "n11"*lneuro_agg_11 + "n12"*ldiam_state_11
+lneuro_agg_20 ~ "n13"*lneuro_agg_12 + "n14"*ldiam_state_12
+lneuro_agg_21 ~ "n11"*lneuro_agg_20 + "n12"*ldiam_state_20
+lneuro_agg_22 ~ "n11"*lneuro_agg_21 + "n12"*ldiam_state_21
+lneuro_agg_30 ~ "n13"*lneuro_agg_22 + "n14"*ldiam_state_22
+lneuro_agg_31 ~ "n11"*lneuro_agg_30 + "n12"*ldiam_state_30
+lneuro_agg_32 ~ "n11"*lneuro_agg_31 + "n12"*ldiam_state_31
+lneuro_agg_40 ~ "n13"*lneuro_agg_32 + "n14"*ldiam_state_32
+lneuro_agg_41 ~ "n11"*lneuro_agg_40 + "n15"*ldiam_state_40
+lneuro_agg_42 ~ "n11"*lneuro_agg_41 + "n15"*ldiam_state_41
+lneuro_agg_50 ~ "n13"*lneuro_agg_42 + "n14"*ldiam_state_42
+lneuro_agg_51 ~ "n11"*lneuro_agg_50 + "n15"*ldiam_state_50
+lneuro_agg_52 ~ "n11"*lneuro_agg_51 + "n15"*ldiam_state_51
+lneuro_agg_60 ~ "n13"*lneuro_agg_52 + "n14"*ldiam_state_52
+lneuro_agg_61 ~ "n11"*lneuro_agg_60 + "n15"*ldiam_state_60
+lneuro_agg_62 ~ "n11"*lneuro_agg_61 + "n15"*ldiam_state_61
+ldiam_state_11 ~  "n22"*ldiam_state_10
+ldiam_state_12 ~  "n22"*ldiam_state_11
+ldiam_state_20 ~  "n24"*ldiam_state_12
+ldiam_state_21 ~  "n22"*ldiam_state_20
+ldiam_state_22 ~  "n22"*ldiam_state_21
+ldiam_state_30 ~  "n24"*ldiam_state_22
+ldiam_state_31 ~  "n22"*ldiam_state_30
+ldiam_state_32 ~  "n22"*ldiam_state_31
+ldiam_state_40 ~  "n24"*ldiam_state_32
+ldiam_state_41 ~  "n22"*ldiam_state_40
+ldiam_state_42 ~  "n22"*ldiam_state_41
+ldiam_state_50 ~  "n24"*ldiam_state_42
+ldiam_state_51 ~  "n22"*ldiam_state_50
+ldiam_state_52 ~  "n22"*ldiam_state_51
+ldiam_state_60 ~  "n24"*ldiam_state_52
+ldiam_state_61 ~  "n22"*ldiam_state_60
+ldiam_state_62 ~  "n22"*ldiam_state_61
+
+# Initial variances
+lneuro_agg_10 ~~ lneuro_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lneuro_agg_10 ~~ ldiam_state_10
+
+
+lneuro_agg_11 ~~ "res.N.1"*lneuro_agg_11
+lneuro_agg_12 ~~ "res.N.1"*lneuro_agg_12
+lneuro_agg_21 ~~ "res.N.1"*lneuro_agg_21
+lneuro_agg_22 ~~ "res.N.1"*lneuro_agg_22
+lneuro_agg_31 ~~ "res.N.1"*lneuro_agg_31
+lneuro_agg_32 ~~ "res.N.1"*lneuro_agg_32
+lneuro_agg_41 ~~ "res.N.1"*lneuro_agg_41
+lneuro_agg_42 ~~ "res.N.1"*lneuro_agg_42
+lneuro_agg_51 ~~ "res.N.1"*lneuro_agg_51
+lneuro_agg_52 ~~ "res.N.1"*lneuro_agg_52
+lneuro_agg_61 ~~ "res.N.1"*lneuro_agg_61
+lneuro_agg_62 ~~ "res.N.1"*lneuro_agg_62
+lneuro_agg_20 ~~ "res.N.2"*lneuro_agg_20
+lneuro_agg_30 ~~ "res.N.2"*lneuro_agg_30
+lneuro_agg_40 ~~ "res.N.2"*lneuro_agg_40
+lneuro_agg_50 ~~ "res.N.2"*lneuro_agg_50
+lneuro_agg_60 ~~ "res.N.2"*lneuro_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lneuro_agg_11 ~~"cov.N.1"*ldiam_state_11
+lneuro_agg_12 ~~"cov.N.1"*ldiam_state_12
+lneuro_agg_21 ~~"cov.N.1"*ldiam_state_21
+lneuro_agg_22 ~~"cov.N.1"*ldiam_state_22
+lneuro_agg_31 ~~"cov.N.1"*ldiam_state_31
+lneuro_agg_32 ~~"cov.N.1"*ldiam_state_32
+lneuro_agg_41 ~~"cov.N.3"*ldiam_state_41
+lneuro_agg_42 ~~"cov.N.3"*ldiam_state_42
+lneuro_agg_51 ~~"cov.N.3"*ldiam_state_51
+lneuro_agg_52 ~~"cov.N.3"*ldiam_state_52
+lneuro_agg_61 ~~"cov.N.3"*ldiam_state_61
+lneuro_agg_62 ~~"cov.N.3"*ldiam_state_62
+lneuro_agg_20 ~~"cov.N.2"*ldiam_state_20
+lneuro_agg_30 ~~"cov.N.2"*ldiam_state_30
+lneuro_agg_40 ~~"cov.N.2"*ldiam_state_40
+lneuro_agg_50 ~~"cov.N.2"*ldiam_state_50
+lneuro_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_notfix_sc_1_n <- list()
+
+# list to store fit objects
+fit_objects_notfix_sc_1_n <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_notfix_1_n <- gsub("diam_state", variable, base_model_sc_notfix_1_n)
+  
+  fit_n1_notfix_sc <- lavaan::lavaan( current_model_sc_notfix_1_n, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_sc_1_n[[abbreviation]] <- fit_n1_notfix_sc
+  
+  results_list_notfix_sc_1_n[[abbreviation]] <- summary(fit_n1_notfix_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_notfix_sc_1_n <- lapply(fit_objects_notfix_sc_1_n, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+
+# 2.2. Situation Perception to Narcissism State 
+
+# 2.2.1 Fix across ALL sessions
+
+### Agentic Extraversion
+
+```{r}
+# Base model string
+base_model_sc_2_e <- '
+# Random intercept for all measurement points
+RIe =~ 1*extra_agg_10 + 1*extra_agg_11 + 1*extra_agg_12 + 1*extra_agg_20 + 1*extra_agg_21 + 1*extra_agg_22 + 1*extra_agg_30 + 1*extra_agg_31 + 1*extra_agg_32 + 1*extra_agg_40 + 1*extra_agg_41 + 1*extra_agg_42 + 1*extra_agg_50 + 1*extra_agg_51 + 1*extra_agg_52 + 1*extra_agg_60 +  1*extra_agg_61 + 1*extra_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lextra_agg_10 =~ 1*extra_agg_10
+lextra_agg_11 =~ 1*extra_agg_11
+lextra_agg_12 =~ 1*extra_agg_12
+lextra_agg_20 =~ 1*extra_agg_20
+lextra_agg_21 =~ 1*extra_agg_21
+lextra_agg_22 =~ 1*extra_agg_22
+lextra_agg_30 =~ 1*extra_agg_30
+lextra_agg_31 =~ 1*extra_agg_31
+lextra_agg_32 =~ 1*extra_agg_32
+lextra_agg_40 =~ 1*extra_agg_40
+lextra_agg_41 =~ 1*extra_agg_41
+lextra_agg_42 =~ 1*extra_agg_42
+lextra_agg_50 =~ 1*extra_agg_50
+lextra_agg_51 =~ 1*extra_agg_51
+lextra_agg_52 =~ 1*extra_agg_52
+lextra_agg_60 =~ 1*extra_agg_60
+lextra_agg_61 =~ 1*extra_agg_61
+lextra_agg_62 =~ 1*extra_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lextra_agg_11 ~ "n11"*lextra_agg_10 
+lextra_agg_12 ~ "n11"*lextra_agg_11 
+lextra_agg_20 ~ "n13"*lextra_agg_12 
+lextra_agg_21 ~ "n11"*lextra_agg_20 
+lextra_agg_22 ~ "n11"*lextra_agg_21 
+lextra_agg_30 ~ "n13"*lextra_agg_22 
+lextra_agg_31 ~ "n11"*lextra_agg_30 
+lextra_agg_32 ~ "n11"*lextra_agg_31 
+lextra_agg_40 ~ "n13"*lextra_agg_32 
+lextra_agg_41 ~ "n11"*lextra_agg_40 
+lextra_agg_42 ~ "n11"*lextra_agg_41 
+lextra_agg_50 ~ "n13"*lextra_agg_42 
+lextra_agg_51 ~ "n11"*lextra_agg_50 
+lextra_agg_52 ~ "n11"*lextra_agg_51 
+lextra_agg_60 ~ "n13"*lextra_agg_52 
+lextra_agg_61 ~ "n11"*lextra_agg_60 
+lextra_agg_62 ~ "n11"*lextra_agg_61 
+ldiam_state_11 ~ "n21"*lextra_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lextra_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lextra_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lextra_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lextra_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lextra_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lextra_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lextra_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lextra_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n21"*lextra_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n21"*lextra_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lextra_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n21"*lextra_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n21"*lextra_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lextra_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n21"*lextra_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n21"*lextra_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lextra_agg_10 ~~ lextra_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lextra_agg_10 ~~ ldiam_state_10
+
+
+# Dynamic error (residual) variances
+
+lextra_agg_11 ~~ "res.N.1"*lextra_agg_11
+lextra_agg_12 ~~ "res.N.1"*lextra_agg_12
+lextra_agg_21 ~~ "res.N.1"*lextra_agg_21
+lextra_agg_22 ~~ "res.N.1"*lextra_agg_22
+lextra_agg_31 ~~ "res.N.1"*lextra_agg_31
+lextra_agg_32 ~~ "res.N.1"*lextra_agg_32
+lextra_agg_41 ~~ "res.N.1"*lextra_agg_41
+lextra_agg_42 ~~ "res.N.1"*lextra_agg_42
+lextra_agg_51 ~~ "res.N.1"*lextra_agg_51
+lextra_agg_52 ~~ "res.N.1"*lextra_agg_52
+lextra_agg_61 ~~ "res.N.1"*lextra_agg_61
+lextra_agg_62 ~~ "res.N.1"*lextra_agg_62
+lextra_agg_20 ~~ "res.N.2"*lextra_agg_20
+lextra_agg_30 ~~ "res.N.2"*lextra_agg_30
+lextra_agg_40 ~~ "res.N.2"*lextra_agg_40
+lextra_agg_50 ~~ "res.N.2"*lextra_agg_50
+lextra_agg_60 ~~ "res.N.2"*lextra_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+
+
+#Dynamic Error Covarainces
+lextra_agg_11 ~~"cov.N.1"*ldiam_state_11
+lextra_agg_12 ~~"cov.N.1"*ldiam_state_12
+lextra_agg_21 ~~"cov.N.1"*ldiam_state_21
+lextra_agg_22 ~~"cov.N.1"*ldiam_state_22
+lextra_agg_31 ~~"cov.N.1"*ldiam_state_31
+lextra_agg_32 ~~"cov.N.1"*ldiam_state_32
+lextra_agg_41 ~~"cov.N.1"*ldiam_state_41
+lextra_agg_42 ~~"cov.N.1"*ldiam_state_42
+lextra_agg_51 ~~"cov.N.1"*ldiam_state_51
+lextra_agg_52 ~~"cov.N.1"*ldiam_state_52
+lextra_agg_61 ~~"cov.N.1"*ldiam_state_61
+lextra_agg_62 ~~"cov.N.1"*ldiam_state_62
+lextra_agg_20 ~~"cov.N.2"*ldiam_state_20
+lextra_agg_30 ~~"cov.N.2"*ldiam_state_30
+lextra_agg_40 ~~"cov.N.2"*ldiam_state_40
+lextra_agg_50 ~~"cov.N.2"*ldiam_state_50
+lextra_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_fix_sc_2_e <- list()
+
+# list to store fit objects
+fit_objects_fix_sc_2_e <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_2_e <- gsub("diam_state", variable, base_model_sc_2_e)
+  
+  fit_e1_sc <- lavaan::lavaan(current_model_sc_2_e, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_fix_sc_2_e[[abbreviation]] <- fit_e1_sc
+  
+  results_list_fix_sc_2_e[[abbreviation]] <- summary(fit_e1_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_fix_sc_2_e <- lapply(fit_objects_fix_sc_2_e, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+print(mod_indices_list_fix_sc_2_e$i)
+print(mod_indices_list_fix_sc_2_e$a)
+print(mod_indices_list_fix_sc_2_e$o)
+print(mod_indices_list_fix_sc_2_e$n)
+```
+
+### Self-centered antagonism
+
+```{r}
+# Base model string
+base_model_sc_2_a <- '
+# Random intercept for all measurement points
+RIe =~ 1*antag_agg_10 + 1*antag_agg_11 + 1*antag_agg_12 + 1*antag_agg_20 + 1*antag_agg_21 + 1*antag_agg_22 + 1*antag_agg_30 + 1*antag_agg_31 + 1*antag_agg_32 + 1*antag_agg_40 + 1*antag_agg_41 + 1*antag_agg_42 + 1*antag_agg_50 + 1*antag_agg_51 + 1*antag_agg_52 + 1*antag_agg_60 +  1*antag_agg_61 + 1*antag_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lantag_agg_10 =~ 1*antag_agg_10
+lantag_agg_11 =~ 1*antag_agg_11
+lantag_agg_12 =~ 1*antag_agg_12
+lantag_agg_20 =~ 1*antag_agg_20
+lantag_agg_21 =~ 1*antag_agg_21
+lantag_agg_22 =~ 1*antag_agg_22
+lantag_agg_30 =~ 1*antag_agg_30
+lantag_agg_31 =~ 1*antag_agg_31
+lantag_agg_32 =~ 1*antag_agg_32
+lantag_agg_40 =~ 1*antag_agg_40
+lantag_agg_41 =~ 1*antag_agg_41
+lantag_agg_42 =~ 1*antag_agg_42
+lantag_agg_50 =~ 1*antag_agg_50
+lantag_agg_51 =~ 1*antag_agg_51
+lantag_agg_52 =~ 1*antag_agg_52
+lantag_agg_60 =~ 1*antag_agg_60
+lantag_agg_61 =~ 1*antag_agg_61
+lantag_agg_62 =~ 1*antag_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lantag_agg_11 ~ "n11"*lantag_agg_10 
+lantag_agg_12 ~ "n11"*lantag_agg_11 
+lantag_agg_20 ~ "n13"*lantag_agg_12 
+lantag_agg_21 ~ "n11"*lantag_agg_20 
+lantag_agg_22 ~ "n11"*lantag_agg_21 
+lantag_agg_30 ~ "n13"*lantag_agg_22 
+lantag_agg_31 ~ "n11"*lantag_agg_30 
+lantag_agg_32 ~ "n11"*lantag_agg_31 
+lantag_agg_40 ~ "n13"*lantag_agg_32 
+lantag_agg_41 ~ "n11"*lantag_agg_40 
+lantag_agg_42 ~ "n11"*lantag_agg_41 
+lantag_agg_50 ~ "n13"*lantag_agg_42 
+lantag_agg_51 ~ "n11"*lantag_agg_50 
+lantag_agg_52 ~ "n11"*lantag_agg_51 
+lantag_agg_60 ~ "n13"*lantag_agg_52 
+lantag_agg_61 ~ "n11"*lantag_agg_60 
+lantag_agg_62 ~ "n11"*lantag_agg_61 
+ldiam_state_11 ~ "n21"*lantag_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lantag_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lantag_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lantag_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lantag_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lantag_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lantag_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lantag_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lantag_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n21"*lantag_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n21"*lantag_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lantag_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n21"*lantag_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n21"*lantag_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lantag_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n21"*lantag_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n21"*lantag_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lantag_agg_10 ~~ lantag_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lantag_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lantag_agg_11 ~~ "res.N.1"*lantag_agg_11
+lantag_agg_12 ~~ "res.N.1"*lantag_agg_12
+lantag_agg_21 ~~ "res.N.1"*lantag_agg_21
+lantag_agg_22 ~~ "res.N.1"*lantag_agg_22
+lantag_agg_31 ~~ "res.N.1"*lantag_agg_31
+lantag_agg_32 ~~ "res.N.1"*lantag_agg_32
+lantag_agg_41 ~~ "res.N.1"*lantag_agg_41
+lantag_agg_42 ~~ "res.N.1"*lantag_agg_42
+lantag_agg_51 ~~ "res.N.1"*lantag_agg_51
+lantag_agg_52 ~~ "res.N.1"*lantag_agg_52
+lantag_agg_61 ~~ "res.N.1"*lantag_agg_61
+lantag_agg_62 ~~ "res.N.1"*lantag_agg_62
+lantag_agg_20 ~~ "res.N.2"*lantag_agg_20
+lantag_agg_30 ~~ "res.N.2"*lantag_agg_30
+lantag_agg_40 ~~ "res.N.2"*lantag_agg_40
+lantag_agg_50 ~~ "res.N.2"*lantag_agg_50
+lantag_agg_60 ~~ "res.N.2"*lantag_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+
+
+#Dynamic Error Covarainces
+lantag_agg_11 ~~"cov.N.1"*ldiam_state_11
+lantag_agg_12 ~~"cov.N.1"*ldiam_state_12
+lantag_agg_21 ~~"cov.N.1"*ldiam_state_21
+lantag_agg_22 ~~"cov.N.1"*ldiam_state_22
+lantag_agg_31 ~~"cov.N.1"*ldiam_state_31
+lantag_agg_32 ~~"cov.N.1"*ldiam_state_32
+lantag_agg_41 ~~"cov.N.1"*ldiam_state_41
+lantag_agg_42 ~~"cov.N.1"*ldiam_state_42
+lantag_agg_51 ~~"cov.N.1"*ldiam_state_51
+lantag_agg_52 ~~"cov.N.1"*ldiam_state_52
+lantag_agg_61 ~~"cov.N.1"*ldiam_state_61
+lantag_agg_62 ~~"cov.N.1"*ldiam_state_62
+lantag_agg_20 ~~"cov.N.2"*ldiam_state_20
+lantag_agg_30 ~~"cov.N.2"*ldiam_state_30
+lantag_agg_40 ~~"cov.N.2"*ldiam_state_40
+lantag_agg_50 ~~"cov.N.2"*ldiam_state_50
+lantag_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_fix_sc_2_a <- list()
+
+# list to store fit objects
+fit_objects_fix_sc_2_a <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_2_a <- gsub("diam_state", variable, base_model_sc_2_a)
+  
+  fit_a1_sc <- lavaan::lavaan(current_model_sc_2_a, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_fix_sc_2_a[[abbreviation]] <- fit_a1_sc
+  
+  results_list_fix_sc_2_a[[abbreviation]] <- summary(fit_a1_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_fix_sc_2_a <- lapply(fit_objects_fix_sc_2_a, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+```
+
+### Narcissistic Neuroticism
+
+```{r}
+# Base model string
+base_model_sc_2_n <- '
+# Random intercept for all measurement points
+RIe =~ 1*neuro_agg_10 + 1*neuro_agg_11 + 1*neuro_agg_12 + 1*neuro_agg_20 + 1*neuro_agg_21 + 1*neuro_agg_22 + 1*neuro_agg_30 + 1*neuro_agg_31 + 1*neuro_agg_32 + 1*neuro_agg_40 + 1*neuro_agg_41 + 1*neuro_agg_42 + 1*neuro_agg_50 + 1*neuro_agg_51 + 1*neuro_agg_52 + 1*neuro_agg_60 +  1*neuro_agg_61 + 1*neuro_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lneuro_agg_10 =~ 1*neuro_agg_10
+lneuro_agg_11 =~ 1*neuro_agg_11
+lneuro_agg_12 =~ 1*neuro_agg_12
+lneuro_agg_20 =~ 1*neuro_agg_20
+lneuro_agg_21 =~ 1*neuro_agg_21
+lneuro_agg_22 =~ 1*neuro_agg_22
+lneuro_agg_30 =~ 1*neuro_agg_30
+lneuro_agg_31 =~ 1*neuro_agg_31
+lneuro_agg_32 =~ 1*neuro_agg_32
+lneuro_agg_40 =~ 1*neuro_agg_40
+lneuro_agg_41 =~ 1*neuro_agg_41
+lneuro_agg_42 =~ 1*neuro_agg_42
+lneuro_agg_50 =~ 1*neuro_agg_50
+lneuro_agg_51 =~ 1*neuro_agg_51
+lneuro_agg_52 =~ 1*neuro_agg_52
+lneuro_agg_60 =~ 1*neuro_agg_60
+lneuro_agg_61 =~ 1*neuro_agg_61
+lneuro_agg_62 =~ 1*neuro_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lneuro_agg_11 ~ "n11"*lneuro_agg_10 
+lneuro_agg_12 ~ "n11"*lneuro_agg_11 
+lneuro_agg_20 ~ "n13"*lneuro_agg_12 
+lneuro_agg_21 ~ "n11"*lneuro_agg_20 
+lneuro_agg_22 ~ "n11"*lneuro_agg_21 
+lneuro_agg_30 ~ "n13"*lneuro_agg_22 
+lneuro_agg_31 ~ "n11"*lneuro_agg_30 
+lneuro_agg_32 ~ "n11"*lneuro_agg_31 
+lneuro_agg_40 ~ "n13"*lneuro_agg_32 
+lneuro_agg_41 ~ "n11"*lneuro_agg_40 
+lneuro_agg_42 ~ "n11"*lneuro_agg_41 
+lneuro_agg_50 ~ "n13"*lneuro_agg_42 
+lneuro_agg_51 ~ "n11"*lneuro_agg_50 
+lneuro_agg_52 ~ "n11"*lneuro_agg_51 
+lneuro_agg_60 ~ "n13"*lneuro_agg_52 
+lneuro_agg_61 ~ "n11"*lneuro_agg_60 
+lneuro_agg_62 ~ "n11"*lneuro_agg_61 
+ldiam_state_11 ~ "n21"*lneuro_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lneuro_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lneuro_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lneuro_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lneuro_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lneuro_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lneuro_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lneuro_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lneuro_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n21"*lneuro_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n21"*lneuro_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lneuro_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n21"*lneuro_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n21"*lneuro_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lneuro_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n21"*lneuro_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n21"*lneuro_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lneuro_agg_10 ~~ lneuro_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lneuro_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lneuro_agg_11 ~~ "res.N.1"*lneuro_agg_11
+lneuro_agg_12 ~~ "res.N.1"*lneuro_agg_12
+lneuro_agg_21 ~~ "res.N.1"*lneuro_agg_21
+lneuro_agg_22 ~~ "res.N.1"*lneuro_agg_22
+lneuro_agg_31 ~~ "res.N.1"*lneuro_agg_31
+lneuro_agg_32 ~~ "res.N.1"*lneuro_agg_32
+lneuro_agg_41 ~~ "res.N.1"*lneuro_agg_41
+lneuro_agg_42 ~~ "res.N.1"*lneuro_agg_42
+lneuro_agg_51 ~~ "res.N.1"*lneuro_agg_51
+lneuro_agg_52 ~~ "res.N.1"*lneuro_agg_52
+lneuro_agg_61 ~~ "res.N.1"*lneuro_agg_61
+lneuro_agg_62 ~~ "res.N.1"*lneuro_agg_62
+lneuro_agg_20 ~~ "res.N.2"*lneuro_agg_20
+lneuro_agg_30 ~~ "res.N.2"*lneuro_agg_30
+lneuro_agg_40 ~~ "res.N.2"*lneuro_agg_40
+lneuro_agg_50 ~~ "res.N.2"*lneuro_agg_50
+lneuro_agg_60 ~~ "res.N.2"*lneuro_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+neuro_agg_10 ~~ a*neuro_agg_10 #we can fix them to zero, but the function does it automatically
+neuro_agg_11 ~~ a*neuro_agg_11
+neuro_agg_12 ~~ a*neuro_agg_12
+neuro_agg_21 ~~ a*neuro_agg_21
+neuro_agg_22 ~~ a*neuro_agg_22
+neuro_agg_31 ~~ a*neuro_agg_31
+neuro_agg_32 ~~ a*neuro_agg_32
+neuro_agg_41 ~~ a*neuro_agg_41
+neuro_agg_42 ~~ a*neuro_agg_42
+neuro_agg_51 ~~ a*neuro_agg_51
+neuro_agg_52 ~~ a*neuro_agg_52
+neuro_agg_61 ~~ a*neuro_agg_61
+neuro_agg_62 ~~ a*neuro_agg_62
+neuro_agg_20 ~~ a*neuro_agg_20
+neuro_agg_30 ~~ a*neuro_agg_30
+neuro_agg_40 ~~ a*neuro_agg_40
+neuro_agg_50 ~~ a*neuro_agg_50
+neuro_agg_60 ~~ a*neuro_agg_60
+diam_state_10 ~~ b*diam_state_10
+diam_state_11 ~~ b*diam_state_11
+diam_state_12 ~~ b*diam_state_12
+diam_state_21 ~~ b*diam_state_21
+diam_state_22 ~~ b*diam_state_22
+diam_state_31 ~~ b*diam_state_31
+diam_state_32 ~~ b*diam_state_32
+diam_state_41 ~~ b*diam_state_41
+diam_state_42 ~~ b*diam_state_42
+diam_state_51 ~~ b*diam_state_51
+diam_state_52 ~~ b*diam_state_52
+diam_state_61 ~~ b*diam_state_61
+diam_state_62 ~~ b*diam_state_62
+diam_state_20 ~~ b*diam_state_20
+diam_state_30 ~~ b*diam_state_30
+diam_state_40 ~~ b*diam_state_40
+diam_state_50 ~~ b*diam_state_50
+diam_state_60 ~~ b*diam_state_60
+
+#Dynamic Error Covarainces
+lneuro_agg_11 ~~"cov.N.1"*ldiam_state_11
+lneuro_agg_12 ~~"cov.N.1"*ldiam_state_12
+lneuro_agg_21 ~~"cov.N.1"*ldiam_state_21
+lneuro_agg_22 ~~"cov.N.1"*ldiam_state_22
+lneuro_agg_31 ~~"cov.N.1"*ldiam_state_31
+lneuro_agg_32 ~~"cov.N.1"*ldiam_state_32
+lneuro_agg_41 ~~"cov.N.1"*ldiam_state_41
+lneuro_agg_42 ~~"cov.N.1"*ldiam_state_42
+lneuro_agg_51 ~~"cov.N.1"*ldiam_state_51
+lneuro_agg_52 ~~"cov.N.1"*ldiam_state_52
+lneuro_agg_61 ~~"cov.N.1"*ldiam_state_61
+lneuro_agg_62 ~~"cov.N.1"*ldiam_state_62
+lneuro_agg_20 ~~"cov.N.2"*ldiam_state_20
+lneuro_agg_30 ~~"cov.N.2"*ldiam_state_30
+lneuro_agg_40 ~~"cov.N.2"*ldiam_state_40
+lneuro_agg_50 ~~"cov.N.2"*ldiam_state_50
+lneuro_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_fix_sc_2_n <- list()
+
+# list to store fit objects
+fit_objects_fix_sc_2_n <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_2_n <- gsub("diam_state", variable, base_model_sc_2_n)
+  
+  fit_n1_sc <- lavaan::lavaan(current_model_sc_2_n, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_fix_sc_2_n[[abbreviation]] <- fit_n1_sc
+  
+  results_list_fix_sc_2_n[[abbreviation]] <- summary(fit_n1_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_fix_sc_2_n <- lapply(fit_objects_fix_sc_2_n, function(fit) lavaan::modindices(fit, sort = TRUE))
+
+results_list_fix_sc_2_n$d
+results_list_fix_sc_2_n$i
+results_list_fix_sc_1_n$a
+results_list_fix_sc_2_n$m
+results_list_fix_sc_2_n$o
+results_list_fix_sc_2_n$n
+results_list_fix_sc_2_n$de
+results_list_fix_sc_2_n$d
+```
+
+# 2.2.2 Fix across 3 Sessions
+
+### Agentic Extraversion
+
+```{r}
+# Base model string
+base_model_sc_notfix_2_e <- '
+# Random intercept for all measurement points
+RIe =~ 1*extra_agg_10 + 1*extra_agg_11 + 1*extra_agg_12 + 1*extra_agg_20 + 1*extra_agg_21 + 1*extra_agg_22 + 1*extra_agg_30 + 1*extra_agg_31 + 1*extra_agg_32 + 1*extra_agg_40 + 1*extra_agg_41 + 1*extra_agg_42 + 1*extra_agg_50 + 1*extra_agg_51 + 1*extra_agg_52 + 1*extra_agg_60 +  1*extra_agg_61 + 1*extra_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lextra_agg_10 =~ 1*extra_agg_10
+lextra_agg_11 =~ 1*extra_agg_11
+lextra_agg_12 =~ 1*extra_agg_12
+lextra_agg_20 =~ 1*extra_agg_20
+lextra_agg_21 =~ 1*extra_agg_21
+lextra_agg_22 =~ 1*extra_agg_22
+lextra_agg_30 =~ 1*extra_agg_30
+lextra_agg_31 =~ 1*extra_agg_31
+lextra_agg_32 =~ 1*extra_agg_32
+lextra_agg_40 =~ 1*extra_agg_40
+lextra_agg_41 =~ 1*extra_agg_41
+lextra_agg_42 =~ 1*extra_agg_42
+lextra_agg_50 =~ 1*extra_agg_50
+lextra_agg_51 =~ 1*extra_agg_51
+lextra_agg_52 =~ 1*extra_agg_52
+lextra_agg_60 =~ 1*extra_agg_60
+lextra_agg_61 =~ 1*extra_agg_61
+lextra_agg_62 =~ 1*extra_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lextra_agg_11 ~ "n11"*lextra_agg_10 
+lextra_agg_12 ~ "n11"*lextra_agg_11 
+lextra_agg_20 ~ "n13"*lextra_agg_12 
+lextra_agg_21 ~ "n11"*lextra_agg_20 
+lextra_agg_22 ~ "n11"*lextra_agg_21 
+lextra_agg_30 ~ "n13"*lextra_agg_22 
+lextra_agg_31 ~ "n11"*lextra_agg_30 
+lextra_agg_32 ~ "n11"*lextra_agg_31 
+lextra_agg_40 ~ "n13"*lextra_agg_32 
+lextra_agg_41 ~ "n11"*lextra_agg_40 
+lextra_agg_42 ~ "n11"*lextra_agg_41 
+lextra_agg_50 ~ "n13"*lextra_agg_42 
+lextra_agg_51 ~ "n11"*lextra_agg_50 
+lextra_agg_52 ~ "n11"*lextra_agg_51 
+lextra_agg_60 ~ "n13"*lextra_agg_52 
+lextra_agg_61 ~ "n11"*lextra_agg_60 
+lextra_agg_62 ~ "n11"*lextra_agg_61 
+ldiam_state_11 ~ "n21"*lextra_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lextra_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lextra_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lextra_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lextra_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lextra_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lextra_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lextra_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lextra_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n25"*lextra_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n25"*lextra_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lextra_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n25"*lextra_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n25"*lextra_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lextra_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n25"*lextra_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n25"*lextra_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lextra_agg_10 ~~ lextra_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lextra_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lextra_agg_11 ~~ "res.N.1"*lextra_agg_11
+lextra_agg_12 ~~ "res.N.1"*lextra_agg_12
+lextra_agg_21 ~~ "res.N.1"*lextra_agg_21
+lextra_agg_22 ~~ "res.N.1"*lextra_agg_22
+lextra_agg_31 ~~ "res.N.1"*lextra_agg_31
+lextra_agg_32 ~~ "res.N.1"*lextra_agg_32
+lextra_agg_41 ~~ "res.N.1"*lextra_agg_41
+lextra_agg_42 ~~ "res.N.1"*lextra_agg_42
+lextra_agg_51 ~~ "res.N.1"*lextra_agg_51
+lextra_agg_52 ~~ "res.N.1"*lextra_agg_52
+lextra_agg_61 ~~ "res.N.1"*lextra_agg_61
+lextra_agg_62 ~~ "res.N.1"*lextra_agg_62
+lextra_agg_20 ~~ "res.N.2"*lextra_agg_20
+lextra_agg_30 ~~ "res.N.2"*lextra_agg_30
+lextra_agg_40 ~~ "res.N.2"*lextra_agg_40
+lextra_agg_50 ~~ "res.N.2"*lextra_agg_50
+lextra_agg_60 ~~ "res.N.2"*lextra_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+
+
+#Dynamic Error Covarainces
+lextra_agg_11 ~~"cov.N.1"*ldiam_state_11
+lextra_agg_12 ~~"cov.N.1"*ldiam_state_12
+lextra_agg_21 ~~"cov.N.1"*ldiam_state_21
+lextra_agg_22 ~~"cov.N.1"*ldiam_state_22
+lextra_agg_31 ~~"cov.N.1"*ldiam_state_31
+lextra_agg_32 ~~"cov.N.1"*ldiam_state_32
+lextra_agg_41 ~~"cov.N.3"*ldiam_state_41
+lextra_agg_42 ~~"cov.N.3"*ldiam_state_42
+lextra_agg_51 ~~"cov.N.3"*ldiam_state_51
+lextra_agg_52 ~~"cov.N.3"*ldiam_state_52
+lextra_agg_61 ~~"cov.N.3"*ldiam_state_61
+lextra_agg_62 ~~"cov.N.3"*ldiam_state_62
+lextra_agg_20 ~~"cov.N.2"*ldiam_state_20
+lextra_agg_30 ~~"cov.N.2"*ldiam_state_30
+lextra_agg_40 ~~"cov.N.2"*ldiam_state_40
+lextra_agg_50 ~~"cov.N.2"*ldiam_state_50
+lextra_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+results_list_notfix_sc_2_e <- list()
+
+# list to store fit objects
+fit_objects_notfix_sc_2_e <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_notfix_2_e <- gsub("diam_state", variable, base_model_sc_notfix_2_e)
+  
+  fit_e1_notfix_sc <- lavaan::lavaan( current_model_sc_notfix_2_e, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_sc_2_e[[abbreviation]] <- fit_e1_notfix_sc
+  
+  results_list_notfix_sc_2_e[[abbreviation]] <- summary(fit_e1_notfix_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_notfix_sc_2_e <- lapply(fit_objects_notfix_sc_2_e, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+### Self-centered Antagonism
+
+```{r}
+# Base model string
+base_model_sc_notfix_2_a <- '
+# Random intercept for all measurement points
+RIe =~ 1*antag_agg_10 + 1*antag_agg_11 + 1*antag_agg_12 + 1*antag_agg_20 + 1*antag_agg_21 + 1*antag_agg_22 + 1*antag_agg_30 + 1*antag_agg_31 + 1*antag_agg_32 + 1*antag_agg_40 + 1*antag_agg_41 + 1*antag_agg_42 + 1*antag_agg_50 + 1*antag_agg_51 + 1*antag_agg_52 + 1*antag_agg_60 +  1*antag_agg_61 + 1*antag_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lantag_agg_10 =~ 1*antag_agg_10
+lantag_agg_11 =~ 1*antag_agg_11
+lantag_agg_12 =~ 1*antag_agg_12
+lantag_agg_20 =~ 1*antag_agg_20
+lantag_agg_21 =~ 1*antag_agg_21
+lantag_agg_22 =~ 1*antag_agg_22
+lantag_agg_30 =~ 1*antag_agg_30
+lantag_agg_31 =~ 1*antag_agg_31
+lantag_agg_32 =~ 1*antag_agg_32
+lantag_agg_40 =~ 1*antag_agg_40
+lantag_agg_41 =~ 1*antag_agg_41
+lantag_agg_42 =~ 1*antag_agg_42
+lantag_agg_50 =~ 1*antag_agg_50
+lantag_agg_51 =~ 1*antag_agg_51
+lantag_agg_52 =~ 1*antag_agg_52
+lantag_agg_60 =~ 1*antag_agg_60
+lantag_agg_61 =~ 1*antag_agg_61
+lantag_agg_62 =~ 1*antag_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lantag_agg_11 ~ "n11"*lantag_agg_10 
+lantag_agg_12 ~ "n11"*lantag_agg_11 
+lantag_agg_20 ~ "n13"*lantag_agg_12 
+lantag_agg_21 ~ "n11"*lantag_agg_20 
+lantag_agg_22 ~ "n11"*lantag_agg_21 
+lantag_agg_30 ~ "n13"*lantag_agg_22 
+lantag_agg_31 ~ "n11"*lantag_agg_30 
+lantag_agg_32 ~ "n11"*lantag_agg_31 
+lantag_agg_40 ~ "n13"*lantag_agg_32 
+lantag_agg_41 ~ "n11"*lantag_agg_40 
+lantag_agg_42 ~ "n11"*lantag_agg_41 
+lantag_agg_50 ~ "n13"*lantag_agg_42 
+lantag_agg_51 ~ "n11"*lantag_agg_50 
+lantag_agg_52 ~ "n11"*lantag_agg_51 
+lantag_agg_60 ~ "n13"*lantag_agg_52 
+lantag_agg_61 ~ "n11"*lantag_agg_60 
+lantag_agg_62 ~ "n11"*lantag_agg_61 
+ldiam_state_11 ~ "n21"*lantag_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lantag_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lantag_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lantag_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lantag_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lantag_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lantag_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lantag_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lantag_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n25"*lantag_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n25"*lantag_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lantag_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n25"*lantag_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n25"*lantag_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lantag_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n25"*lantag_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n25"*lantag_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lantag_agg_10 ~~ lantag_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lantag_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lantag_agg_11 ~~ "res.N.1"*lantag_agg_11
+lantag_agg_12 ~~ "res.N.1"*lantag_agg_12
+lantag_agg_21 ~~ "res.N.1"*lantag_agg_21
+lantag_agg_22 ~~ "res.N.1"*lantag_agg_22
+lantag_agg_31 ~~ "res.N.1"*lantag_agg_31
+lantag_agg_32 ~~ "res.N.1"*lantag_agg_32
+lantag_agg_41 ~~ "res.N.1"*lantag_agg_41
+lantag_agg_42 ~~ "res.N.1"*lantag_agg_42
+lantag_agg_51 ~~ "res.N.1"*lantag_agg_51
+lantag_agg_52 ~~ "res.N.1"*lantag_agg_52
+lantag_agg_61 ~~ "res.N.1"*lantag_agg_61
+lantag_agg_62 ~~ "res.N.1"*lantag_agg_62
+lantag_agg_20 ~~ "res.N.2"*lantag_agg_20
+lantag_agg_30 ~~ "res.N.2"*lantag_agg_30
+lantag_agg_40 ~~ "res.N.2"*lantag_agg_40
+lantag_agg_50 ~~ "res.N.2"*lantag_agg_50
+lantag_agg_60 ~~ "res.N.2"*lantag_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lantag_agg_11 ~~"cov.N.1"*ldiam_state_11
+lantag_agg_12 ~~"cov.N.1"*ldiam_state_12
+lantag_agg_21 ~~"cov.N.1"*ldiam_state_21
+lantag_agg_22 ~~"cov.N.1"*ldiam_state_22
+lantag_agg_31 ~~"cov.N.1"*ldiam_state_31
+lantag_agg_32 ~~"cov.N.1"*ldiam_state_32
+lantag_agg_41 ~~"cov.N.3"*ldiam_state_41
+lantag_agg_42 ~~"cov.N.3"*ldiam_state_42
+lantag_agg_51 ~~"cov.N.3"*ldiam_state_51
+lantag_agg_52 ~~"cov.N.3"*ldiam_state_52
+lantag_agg_61 ~~"cov.N.3"*ldiam_state_61
+lantag_agg_62 ~~"cov.N.3"*ldiam_state_62
+lantag_agg_20 ~~"cov.N.2"*ldiam_state_20
+lantag_agg_30 ~~"cov.N.2"*ldiam_state_30
+lantag_agg_40 ~~"cov.N.2"*ldiam_state_40
+lantag_agg_50 ~~"cov.N.2"*ldiam_state_50
+lantag_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+# List to store results
+# List to store results
+results_list_notfix_sc_2_a <- list()
+
+# list to store fit objects
+fit_objects_notfix_sc_2_a <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_notfix_2_a <- gsub("diam_state", variable, base_model_sc_notfix_2_a)
+  
+  fit_a1_notfix_sc <- lavaan::lavaan( current_model_sc_notfix_2_a, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_sc_2_a[[abbreviation]] <- fit_a1_notfix_sc
+  
+  results_list_notfix_sc_2_a[[abbreviation]] <- summary(fit_a1_notfix_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_notfix_sc_2_a <- lapply(fit_objects_notfix_sc_2_a, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+### Narcissitic Neuroticism
+
+```{r}
+# Base model string
+base_model_sc_notfix_2_n <- '
+# Random intercept for all measurement points
+RIe =~ 1*neuro_agg_10 + 1*neuro_agg_11 + 1*neuro_agg_12 + 1*neuro_agg_20 + 1*neuro_agg_21 + 1*neuro_agg_22 + 1*neuro_agg_30 + 1*neuro_agg_31 + 1*neuro_agg_32 + 1*neuro_agg_40 + 1*neuro_agg_41 + 1*neuro_agg_42 + 1*neuro_agg_50 + 1*neuro_agg_51 + 1*neuro_agg_52 + 1*neuro_agg_60 +  1*neuro_agg_61 + 1*neuro_agg_62
+RIs =~ 1*diam_state_10 + 1*diam_state_11 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_21 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_31 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_41 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_51 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_61 + 1*diam_state_62
+RIe ~~ RIe
+RIs ~~ RIs
+RIe ~~ RIs
+
+# Create latents
+lneuro_agg_10 =~ 1*neuro_agg_10
+lneuro_agg_11 =~ 1*neuro_agg_11
+lneuro_agg_12 =~ 1*neuro_agg_12
+lneuro_agg_20 =~ 1*neuro_agg_20
+lneuro_agg_21 =~ 1*neuro_agg_21
+lneuro_agg_22 =~ 1*neuro_agg_22
+lneuro_agg_30 =~ 1*neuro_agg_30
+lneuro_agg_31 =~ 1*neuro_agg_31
+lneuro_agg_32 =~ 1*neuro_agg_32
+lneuro_agg_40 =~ 1*neuro_agg_40
+lneuro_agg_41 =~ 1*neuro_agg_41
+lneuro_agg_42 =~ 1*neuro_agg_42
+lneuro_agg_50 =~ 1*neuro_agg_50
+lneuro_agg_51 =~ 1*neuro_agg_51
+lneuro_agg_52 =~ 1*neuro_agg_52
+lneuro_agg_60 =~ 1*neuro_agg_60
+lneuro_agg_61 =~ 1*neuro_agg_61
+lneuro_agg_62 =~ 1*neuro_agg_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_11 =~ 1*diam_state_11
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_21 =~ 1*diam_state_21
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_31 =~ 1*diam_state_31
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_41 =~ 1*diam_state_41
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_51 =~ 1*diam_state_51
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_61 =~ 1*diam_state_61
+ldiam_state_62 =~ 1*diam_state_62
+
+#  Time-invariant autoregressive coefficient and Estimate lagged effects constrained over time
+lneuro_agg_11 ~ "n11"*lneuro_agg_10 
+lneuro_agg_12 ~ "n11"*lneuro_agg_11 
+lneuro_agg_20 ~ "n13"*lneuro_agg_12 
+lneuro_agg_21 ~ "n11"*lneuro_agg_20 
+lneuro_agg_22 ~ "n11"*lneuro_agg_21 
+lneuro_agg_30 ~ "n13"*lneuro_agg_22 
+lneuro_agg_31 ~ "n11"*lneuro_agg_30 
+lneuro_agg_32 ~ "n11"*lneuro_agg_31 
+lneuro_agg_40 ~ "n13"*lneuro_agg_32 
+lneuro_agg_41 ~ "n11"*lneuro_agg_40 
+lneuro_agg_42 ~ "n11"*lneuro_agg_41 
+lneuro_agg_50 ~ "n13"*lneuro_agg_42 
+lneuro_agg_51 ~ "n11"*lneuro_agg_50 
+lneuro_agg_52 ~ "n11"*lneuro_agg_51 
+lneuro_agg_60 ~ "n13"*lneuro_agg_52 
+lneuro_agg_61 ~ "n11"*lneuro_agg_60 
+lneuro_agg_62 ~ "n11"*lneuro_agg_61 
+ldiam_state_11 ~ "n21"*lneuro_agg_10 + "n22"*ldiam_state_10
+ldiam_state_12 ~ "n21"*lneuro_agg_11 + "n22"*ldiam_state_11
+ldiam_state_20 ~ "n23"*lneuro_agg_12 + "n24"*ldiam_state_12
+ldiam_state_21 ~ "n21"*lneuro_agg_20 + "n22"*ldiam_state_20
+ldiam_state_22 ~ "n21"*lneuro_agg_21 + "n22"*ldiam_state_21
+ldiam_state_30 ~ "n23"*lneuro_agg_22 + "n24"*ldiam_state_22
+ldiam_state_31 ~ "n21"*lneuro_agg_30 + "n22"*ldiam_state_30
+ldiam_state_32 ~ "n21"*lneuro_agg_31 + "n22"*ldiam_state_31
+ldiam_state_40 ~ "n23"*lneuro_agg_32 + "n24"*ldiam_state_32
+ldiam_state_41 ~ "n25"*lneuro_agg_40 + "n22"*ldiam_state_40
+ldiam_state_42 ~ "n25"*lneuro_agg_41 + "n22"*ldiam_state_41
+ldiam_state_50 ~ "n23"*lneuro_agg_42 + "n24"*ldiam_state_42
+ldiam_state_51 ~ "n25"*lneuro_agg_50 + "n22"*ldiam_state_50
+ldiam_state_52 ~ "n25"*lneuro_agg_51 + "n22"*ldiam_state_51
+ldiam_state_60 ~ "n23"*lneuro_agg_52 + "n24"*ldiam_state_52
+ldiam_state_61 ~ "n25"*lneuro_agg_60 + "n22"*ldiam_state_60
+ldiam_state_62 ~ "n25"*lneuro_agg_61 + "n22"*ldiam_state_61
+
+# Initial variances
+lneuro_agg_10 ~~ lneuro_agg_10
+ldiam_state_10 ~~ ldiam_state_10
+lneuro_agg_10 ~~ ldiam_state_10
+
+# Dynamic error (residual) variances
+
+lneuro_agg_11 ~~ "res.N.1"*lneuro_agg_11
+lneuro_agg_12 ~~ "res.N.1"*lneuro_agg_12
+lneuro_agg_21 ~~ "res.N.1"*lneuro_agg_21
+lneuro_agg_22 ~~ "res.N.1"*lneuro_agg_22
+lneuro_agg_31 ~~ "res.N.1"*lneuro_agg_31
+lneuro_agg_32 ~~ "res.N.1"*lneuro_agg_32
+lneuro_agg_41 ~~ "res.N.1"*lneuro_agg_41
+lneuro_agg_42 ~~ "res.N.1"*lneuro_agg_42
+lneuro_agg_51 ~~ "res.N.1"*lneuro_agg_51
+lneuro_agg_52 ~~ "res.N.1"*lneuro_agg_52
+lneuro_agg_61 ~~ "res.N.1"*lneuro_agg_61
+lneuro_agg_62 ~~ "res.N.1"*lneuro_agg_62
+lneuro_agg_20 ~~ "res.N.2"*lneuro_agg_20
+lneuro_agg_30 ~~ "res.N.2"*lneuro_agg_30
+lneuro_agg_40 ~~ "res.N.2"*lneuro_agg_40
+lneuro_agg_50 ~~ "res.N.2"*lneuro_agg_50
+lneuro_agg_60 ~~ "res.N.2"*lneuro_agg_60
+ldiam_state_11 ~~ "res.S.1"*ldiam_state_11
+ldiam_state_12 ~~ "res.S.1"*ldiam_state_12
+ldiam_state_21 ~~ "res.S.1"*ldiam_state_21
+ldiam_state_22 ~~ "res.S.1"*ldiam_state_22
+ldiam_state_31 ~~ "res.S.1"*ldiam_state_31
+ldiam_state_32 ~~ "res.S.1"*ldiam_state_32
+ldiam_state_41 ~~ "res.S.1"*ldiam_state_41
+ldiam_state_42 ~~ "res.S.1"*ldiam_state_42
+ldiam_state_51 ~~ "res.S.1"*ldiam_state_51
+ldiam_state_52 ~~ "res.S.1"*ldiam_state_52
+ldiam_state_61 ~~ "res.S.1"*ldiam_state_61
+ldiam_state_62 ~~ "res.S.1"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.2"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.2"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.2"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.2"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.2"*ldiam_state_60
+
+#Dynamic Error Covarainces
+lneuro_agg_11 ~~"cov.N.1"*ldiam_state_11
+lneuro_agg_12 ~~"cov.N.1"*ldiam_state_12
+lneuro_agg_21 ~~"cov.N.1"*ldiam_state_21
+lneuro_agg_22 ~~"cov.N.1"*ldiam_state_22
+lneuro_agg_31 ~~"cov.N.1"*ldiam_state_31
+lneuro_agg_32 ~~"cov.N.1"*ldiam_state_32
+lneuro_agg_41 ~~"cov.N.3"*ldiam_state_41
+lneuro_agg_42 ~~"cov.N.3"*ldiam_state_42
+lneuro_agg_51 ~~"cov.N.3"*ldiam_state_51
+lneuro_agg_52 ~~"cov.N.3"*ldiam_state_52
+lneuro_agg_61 ~~"cov.N.3"*ldiam_state_61
+lneuro_agg_62 ~~"cov.N.3"*ldiam_state_62
+lneuro_agg_20 ~~"cov.N.2"*ldiam_state_20
+lneuro_agg_30 ~~"cov.N.2"*ldiam_state_30
+lneuro_agg_40 ~~"cov.N.2"*ldiam_state_40
+lneuro_agg_50 ~~"cov.N.2"*ldiam_state_50
+lneuro_agg_60 ~~"cov.N.2"*ldiam_state_60
+'
+
+results_list_notfix_sc_2_n <- list()
+
+# list to store fit objects
+fit_objects_notfix_sc_2_n <- list()
+
+# loop through each abbreviation and variable name pair
+for (abbreviation in names(S8I_variables)) {
+  # Get the corresponding S8I variable name
+  variable <- S8I_variables[[abbreviation]]
+  
+  current_model_sc_notfix_2_n <- gsub("diam_state", variable, base_model_sc_notfix_2_n)
+  
+  fit_n1_notfix_sc <- lavaan::lavaan( current_model_sc_notfix_2_n, missing = "ML", 
+                               meanstructure = TRUE, int.ov.free = TRUE, 
+                               data = data, cluster = "groupID")
+  
+  fit_objects_notfix_sc_2_n[[abbreviation]] <- fit_n1_notfix_sc
+  
+  results_list_notfix_sc_2_n[[abbreviation]] <- summary(fit_n1_notfix_sc, fit.measures = TRUE, standardized = TRUE)
+  
+}
+
+# modification indices for all models
+mod_indices_list_notfix_sc_2_n <- lapply(fit_objects_notfix_sc_2_n, function(fit) lavaan::modindices(fit, sort = TRUE))
+```
+
+# 3. Model Comparison
+```{r}
+get_largest_cfi <- function(row) {
+  max_index <- which.max(row)
+  return(paste0("model", max_index))
+}
+
+get_smallest_rmsea <- function(row) {
+  min_index <- which.min(row)
+  return(paste0("model", min_index))
+}
+
+get_smallest_srmr <- function(row) {
+  min_index <- which.min(row)
+  return(paste0("model", min_index))
+}
+
+get_smallest_bic <- function(row) {
+  min_index <- which.min(row)
+  return(paste0("model", min_index))
+}
+
+```
+
+## Agentic Extraversion
+
+### CFI, RMSEA, SRMR
+
+```{r}
+#full couplings
+extra_model_cfi_dc_fix <- list(d = results_list_fix_dc_e$d$fit[["cfi.robust"]], 
+i = results_list_fix_dc_e$i$fit[["cfi.robust"]], 
+a = results_list_fix_dc_e$a$fit[["cfi.robust"]], 
+m = results_list_fix_dc_e$m$fit[["cfi.robust"]], 
+o = results_list_fix_dc_e$o$fit[["cfi.robust"]], 
+n = results_list_fix_dc_e$n$fit[["cfi.robust"]], 
+de = results_list_fix_dc_e$de$fit[["cfi.robust"]],
+s = results_list_fix_dc_e$s$fit[["cfi.robust"]])
+
+extra_model_cfi_dc_notfix <- list(d = results_list_notfix_dc_e$d$fit[["cfi.robust"]], 
+i = results_list_notfix_dc_e$i$fit[["cfi.robust"]], 
+a = results_list_notfix_dc_e$a$fit[["cfi.robust"]], 
+m = results_list_notfix_dc_e$m$fit[["cfi.robust"]], 
+o = results_list_notfix_dc_e$o$fit[["cfi.robust"]], 
+n = results_list_notfix_dc_e$n$fit[["cfi.robust"]], 
+de = results_list_notfix_dc_e$de$fit[["cfi.robust"]],
+s = results_list_notfix_dc_e$s$fit[["cfi.robust"]])
+
+# narcissism to situation perception
+# single couplings
+extra_model_cfi_sc_1_fix <- list(d = results_list_fix_sc_1_e$d$fit[["cfi.robust"]], 
+i = results_list_fix_sc_1_e$i$fit[["cfi.robust"]], 
+a = results_list_fix_sc_1_e$a$fit[["cfi.robust"]], 
+m = results_list_fix_sc_1_e$m$fit[["cfi.robust"]], 
+o = results_list_fix_sc_1_e$o$fit[["cfi.robust"]], 
+n = results_list_fix_sc_1_e$n$fit[["cfi.robust"]], 
+de = results_list_fix_sc_1_e$de$fit[["cfi.robust"]],
+s = results_list_fix_sc_1_e$s$fit[["cfi.robust"]])
+
+# single couplings
+extra_model_cfi_sc_1_notfix <- list(d = results_list_notfix_sc_1_e$d$fit[["cfi.robust"]], 
+i = results_list_notfix_sc_1_e$i$fit[["cfi.robust"]], 
+a = results_list_notfix_sc_1_e$a$fit[["cfi.robust"]], 
+m = results_list_notfix_sc_1_e$m$fit[["cfi.robust"]], 
+o = results_list_notfix_sc_1_e$o$fit[["cfi.robust"]], 
+n = results_list_notfix_sc_1_e$n$fit[["cfi.robust"]], 
+de = results_list_notfix_sc_1_e$de$fit[["cfi.robust"]],
+s = results_list_notfix_sc_1_e$s$fit[["cfi.robust"]])
+
+# situation perception to narcissism
+# single couplings
+extra_model_cfi_sc_2_fix <- list(d = results_list_fix_sc_2_e$d$fit[["cfi.robust"]], 
+i = results_list_fix_sc_2_e$i$fit[["cfi.robust"]], 
+a = results_list_fix_sc_2_e$a$fit[["cfi.robust"]], 
+m = results_list_fix_sc_2_e$m$fit[["cfi.robust"]], 
+o = results_list_fix_sc_2_e$o$fit[["cfi.robust"]], 
+n = results_list_fix_sc_2_e$n$fit[["cfi.robust"]], 
+de = results_list_fix_sc_2_e$de$fit[["cfi.robust"]],
+s = results_list_fix_sc_2_e$s$fit[["cfi.robust"]])
+
+# single couplings
+extra_model_cfi_sc_2_notfix <- list(d = results_list_notfix_sc_2_e$d$fit[["cfi.robust"]], 
+i = results_list_notfix_sc_2_e$i$fit[["cfi.robust"]], 
+a = results_list_notfix_sc_2_e$a$fit[["cfi.robust"]], 
+m = results_list_notfix_sc_2_e$m$fit[["cfi.robust"]], 
+o = results_list_notfix_sc_2_e$o$fit[["cfi.robust"]], 
+n = results_list_notfix_sc_2_e$n$fit[["cfi.robust"]], 
+de = results_list_notfix_sc_2_e$de$fit[["cfi.robust"]],
+s = results_list_notfix_sc_2_e$s$fit[["cfi.robust"]])
+
+# comparison
+comparison_df_extra_cfi <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_extra_cfi <- data.frame(
+    letter = letter,
+    model1 = extra_model_cfi_dc_fix[[letter]],
+    model2 = extra_model_cfi_dc_notfix[[letter]],
+    model3 = extra_model_cfi_sc_1_fix[[letter]],
+    model4 = extra_model_cfi_sc_1_notfix[[letter]],  
+    model5 = extra_model_cfi_sc_2_fix[[letter]],  
+    model6 = extra_model_cfi_sc_2_notfix[[letter]]   
+  )
+  comparison_df_extra_cfi <- rbind(comparison_df_extra_cfi, comparison_result_extra_cfi)
+}
+
+# Find the largest CFI values
+comparison_df_extra_cfi$largest_cfi <- apply(comparison_df_extra_cfi[, -1], 1, get_largest_cfi)
+
+# RMSEA
+#full couplings
+extra_model_rmsea_dc_fix <- list(d = results_list_fix_dc_e$d$fit[["rmsea.robust"]], 
+i = results_list_fix_dc_e$i$fit[["rmsea.robust"]], 
+a = results_list_fix_dc_e$a$fit[["rmsea.robust"]], 
+m = results_list_fix_dc_e$m$fit[["rmsea.robust"]], 
+o = results_list_fix_dc_e$o$fit[["rmsea.robust"]], 
+n = results_list_fix_dc_e$n$fit[["rmsea.robust"]], 
+de = results_list_fix_dc_e$de$fit[["rmsea.robust"]],
+s = results_list_fix_dc_e$s$fit[["rmsea.robust"]])
+
+extra_model_rmsea_dc_notfix <- list(d = results_list_notfix_dc_e$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_dc_e$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_dc_e$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_dc_e$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_dc_e$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_dc_e$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_dc_e$de$fit[["rmsea.robust"]],
+s = results_list_notfix_dc_e$s$fit[["rmsea.robust"]])
+
+# narcissism to situation perception
+# single couplings
+extra_model_rmsea_sc_1_fix <- list(d = results_list_fix_sc_1_e$d$fit[["rmsea.robust"]], 
+i = results_list_fix_sc_1_e$i$fit[["rmsea.robust"]], 
+a = results_list_fix_sc_1_e$a$fit[["rmsea.robust"]], 
+m = results_list_fix_sc_1_e$m$fit[["rmsea.robust"]], 
+o = results_list_fix_sc_1_e$o$fit[["rmsea.robust"]], 
+n = results_list_fix_sc_1_e$n$fit[["rmsea.robust"]], 
+de = results_list_fix_sc_1_e$de$fit[["rmsea.robust"]],
+s = results_list_fix_sc_1_e$s$fit[["rmsea.robust"]])
+
+# single couplings
+extra_model_rmsea_sc_1_notfix <- list(d = results_list_notfix_sc_1_e$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_sc_1_e$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_sc_1_e$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_sc_1_e$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_sc_1_e$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_sc_1_e$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_sc_1_e$de$fit[["rmsea.robust"]],
+s = results_list_notfix_sc_1_e$s$fit[["rmsea.robust"]])
+
+# situation perception to narcissism
+# single couplings
+extra_model_rmsea_sc_2_fix <- list(d = results_list_fix_sc_2_e$d$fit[["rmsea.robust"]], 
+i = results_list_fix_sc_2_e$i$fit[["rmsea.robust"]], 
+a = results_list_fix_sc_2_e$a$fit[["rmsea.robust"]], 
+m = results_list_fix_sc_2_e$m$fit[["rmsea.robust"]], 
+o = results_list_fix_sc_2_e$o$fit[["rmsea.robust"]], 
+n = results_list_fix_sc_2_e$n$fit[["rmsea.robust"]], 
+de = results_list_fix_sc_2_e$de$fit[["rmsea.robust"]],
+s = results_list_fix_sc_2_e$s$fit[["rmsea.robust"]])
+
+# single couplings
+extra_model_rmsea_sc_2_notfix <- list(d = results_list_notfix_sc_2_e$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_sc_2_e$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_sc_2_e$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_sc_2_e$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_sc_2_e$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_sc_2_e$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_sc_2_e$de$fit[["rmsea.robust"]],
+s = results_list_notfix_sc_2_e$s$fit[["rmsea.robust"]])
+
+# comparison
+comparison_df_extra_rmsea <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_extra_rmsea <- data.frame(
+    letter = letter,
+    model1 = extra_model_rmsea_dc_fix[[letter]],
+    model2 = extra_model_rmsea_dc_notfix[[letter]],
+    model3 = extra_model_rmsea_sc_1_fix[[letter]],
+    model4 = extra_model_rmsea_sc_1_notfix[[letter]],  
+    model5 = extra_model_rmsea_sc_2_fix[[letter]],  
+    model6 = extra_model_rmsea_sc_2_notfix[[letter]]   
+  )
+  comparison_df_extra_rmsea <- rbind(comparison_df_extra_rmsea, comparison_result_extra_rmsea)
+}
+
+# Find the largest CFI values
+comparison_df_extra_rmsea$smallest_rmsea <- apply(comparison_df_extra_rmsea[, -1], 1, get_smallest_rmsea)
+
+# srmr
+#full couplings
+extra_model_srmr_dc_fix <- list(d = results_list_fix_dc_e$d$fit[["srmr"]], 
+i = results_list_fix_dc_e$i$fit[["srmr"]], 
+a = results_list_fix_dc_e$a$fit[["srmr"]], 
+m = results_list_fix_dc_e$m$fit[["srmr"]], 
+o = results_list_fix_dc_e$o$fit[["srmr"]], 
+n = results_list_fix_dc_e$n$fit[["srmr"]], 
+de = results_list_fix_dc_e$de$fit[["srmr"]],
+s = results_list_fix_dc_e$s$fit[["srmr"]])
+
+extra_model_srmr_dc_notfix <- list(d = results_list_notfix_dc_e$d$fit[["srmr"]], 
+i = results_list_notfix_dc_e$i$fit[["srmr"]], 
+a = results_list_notfix_dc_e$a$fit[["srmr"]], 
+m = results_list_notfix_dc_e$m$fit[["srmr"]], 
+o = results_list_notfix_dc_e$o$fit[["srmr"]], 
+n = results_list_notfix_dc_e$n$fit[["srmr"]], 
+de = results_list_notfix_dc_e$de$fit[["srmr"]],
+s = results_list_notfix_dc_e$s$fit[["srmr"]])
+
+# narcissism to situation perception
+# single couplings
+extra_model_srmr_sc_1_fix <- list(d = results_list_fix_sc_1_e$d$fit[["srmr"]], 
+i = results_list_fix_sc_1_e$i$fit[["srmr"]], 
+a = results_list_fix_sc_1_e$a$fit[["srmr"]], 
+m = results_list_fix_sc_1_e$m$fit[["srmr"]], 
+o = results_list_fix_sc_1_e$o$fit[["srmr"]], 
+n = results_list_fix_sc_1_e$n$fit[["srmr"]], 
+de = results_list_fix_sc_1_e$de$fit[["srmr"]],
+s = results_list_fix_sc_1_e$s$fit[["srmr"]])
+
+# single couplings
+extra_model_srmr_sc_1_notfix <- list(d = results_list_notfix_sc_1_e$d$fit[["srmr"]], 
+i = results_list_notfix_sc_1_e$i$fit[["srmr"]], 
+a = results_list_notfix_sc_1_e$a$fit[["srmr"]], 
+m = results_list_notfix_sc_1_e$m$fit[["srmr"]], 
+o = results_list_notfix_sc_1_e$o$fit[["srmr"]], 
+n = results_list_notfix_sc_1_e$n$fit[["srmr"]], 
+de = results_list_notfix_sc_1_e$de$fit[["srmr"]],
+s = results_list_notfix_sc_1_e$s$fit[["srmr"]])
+
+# situation perception to narcissism
+# single couplings
+extra_model_srmr_sc_2_fix <- list(d = results_list_fix_sc_2_e$d$fit[["srmr"]], 
+i = results_list_fix_sc_2_e$i$fit[["srmr"]], 
+a = results_list_fix_sc_2_e$a$fit[["srmr"]], 
+m = results_list_fix_sc_2_e$m$fit[["srmr"]], 
+o = results_list_fix_sc_2_e$o$fit[["srmr"]], 
+n = results_list_fix_sc_2_e$n$fit[["srmr"]], 
+de = results_list_fix_sc_2_e$de$fit[["srmr"]],
+s = results_list_fix_sc_2_e$s$fit[["srmr"]])
+
+# single couplings
+extra_model_srmr_sc_2_notfix <- list(d = results_list_notfix_sc_2_e$d$fit[["srmr"]], 
+i = results_list_notfix_sc_2_e$i$fit[["srmr"]], 
+a = results_list_notfix_sc_2_e$a$fit[["srmr"]], 
+m = results_list_notfix_sc_2_e$m$fit[["srmr"]], 
+o = results_list_notfix_sc_2_e$o$fit[["srmr"]], 
+n = results_list_notfix_sc_2_e$n$fit[["srmr"]], 
+de = results_list_notfix_sc_2_e$de$fit[["srmr"]],
+s = results_list_notfix_sc_2_e$s$fit[["srmr"]])
+
+# comparison
+comparison_df_extra_srmr <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_extra_srmr <- data.frame(
+    letter = letter,
+    model1 = extra_model_srmr_dc_fix[[letter]],
+    model2 = extra_model_srmr_dc_notfix[[letter]],
+    model3 = extra_model_srmr_sc_1_fix[[letter]],
+    model4 = extra_model_srmr_sc_1_notfix[[letter]],  
+    model5 = extra_model_srmr_sc_2_fix[[letter]],  
+    model6 = extra_model_srmr_sc_2_notfix[[letter]]   
+  )
+  comparison_df_extra_srmr <- rbind(comparison_df_extra_srmr, comparison_result_extra_srmr)
+}
+
+# Find the largest CFI values
+comparison_df_extra_srmr$smallest_srmr <- apply(comparison_df_extra_srmr[, -1], 1, get_smallest_srmr)
+print(comparison_df_extra_srmr)
+print(comparison_df_extra_cfi)
+print(comparison_df_extra_rmsea)
+```
+
+### BIC 
+
+```{r}
+# BIC
+#full couplings
+extra_model_bic_dc_fix <- list(d = results_list_fix_dc_e$d$fit[["bic"]], 
+i = results_list_fix_dc_e$i$fit[["bic"]], 
+a = results_list_fix_dc_e$a$fit[["bic"]], 
+m = results_list_fix_dc_e$m$fit[["bic"]], 
+o = results_list_fix_dc_e$o$fit[["bic"]], 
+n = results_list_fix_dc_e$n$fit[["bic"]], 
+de = results_list_fix_dc_e$de$fit[["bic"]],
+s = results_list_fix_dc_e$s$fit[["bic"]])
+
+extra_model_bic_dc_notfix <- list(d = results_list_notfix_dc_e$d$fit[["bic"]], 
+i = results_list_notfix_dc_e$i$fit[["bic"]], 
+a = results_list_notfix_dc_e$a$fit[["bic"]], 
+m = results_list_notfix_dc_e$m$fit[["bic"]], 
+o = results_list_notfix_dc_e$o$fit[["bic"]], 
+n = results_list_notfix_dc_e$n$fit[["bic"]], 
+de = results_list_notfix_dc_e$de$fit[["bic"]],
+s = results_list_notfix_dc_e$s$fit[["bic"]])
+
+# narcissism to situation perception
+# single couplings
+extra_model_bic_sc_1_fix <- list(d = results_list_fix_sc_1_e$d$fit[["bic"]], 
+i = results_list_fix_sc_1_e$i$fit[["bic"]], 
+a = results_list_fix_sc_1_e$a$fit[["bic"]], 
+m = results_list_fix_sc_1_e$m$fit[["bic"]], 
+o = results_list_fix_sc_1_e$o$fit[["bic"]], 
+n = results_list_fix_sc_1_e$n$fit[["bic"]], 
+de = results_list_fix_sc_1_e$de$fit[["bic"]],
+s = results_list_fix_sc_1_e$s$fit[["bic"]])
+
+# single couplings
+extra_model_bic_sc_1_notfix <- list(d = results_list_notfix_sc_1_e$d$fit[["bic"]], 
+i = results_list_notfix_sc_1_e$i$fit[["bic"]], 
+a = results_list_notfix_sc_1_e$a$fit[["bic"]], 
+m = results_list_notfix_sc_1_e$m$fit[["bic"]], 
+o = results_list_notfix_sc_1_e$o$fit[["bic"]], 
+n = results_list_notfix_sc_1_e$n$fit[["bic"]], 
+de = results_list_notfix_sc_1_e$de$fit[["bic"]],
+s = results_list_notfix_sc_1_e$s$fit[["bic"]])
+
+# situation perception to narcissism
+# single couplings
+extra_model_bic_sc_2_fix <- list(d = results_list_fix_sc_2_e$d$fit[["bic"]], 
+i = results_list_fix_sc_2_e$i$fit[["bic"]], 
+a = results_list_fix_sc_2_e$a$fit[["bic"]], 
+m = results_list_fix_sc_2_e$m$fit[["bic"]], 
+o = results_list_fix_sc_2_e$o$fit[["bic"]], 
+n = results_list_fix_sc_2_e$n$fit[["bic"]], 
+de = results_list_fix_sc_2_e$de$fit[["bic"]],
+s = results_list_fix_sc_2_e$s$fit[["bic"]])
+
+# single couplings
+extra_model_bic_sc_2_notfix <- list(d = results_list_notfix_sc_2_e$d$fit[["bic"]], 
+i = results_list_notfix_sc_2_e$i$fit[["bic"]], 
+a = results_list_notfix_sc_2_e$a$fit[["bic"]], 
+m = results_list_notfix_sc_2_e$m$fit[["bic"]], 
+o = results_list_notfix_sc_2_e$o$fit[["bic"]], 
+n = results_list_notfix_sc_2_e$n$fit[["bic"]], 
+de = results_list_notfix_sc_2_e$de$fit[["bic"]],
+s = results_list_notfix_sc_2_e$s$fit[["bic"]])
+
+# comparison
+comparison_df_extra_bic <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_extra_bic <- data.frame(
+    letter = letter,
+    model1 = extra_model_bic_dc_fix[[letter]],
+    model2 = extra_model_bic_dc_notfix[[letter]],
+    model3 = extra_model_bic_sc_1_fix[[letter]],
+    model4 = extra_model_bic_sc_1_notfix[[letter]],  
+    model5 = extra_model_bic_sc_2_fix[[letter]],  
+    model6 = extra_model_bic_sc_2_notfix[[letter]]   
+  )
+  comparison_df_extra_bic <- rbind(comparison_df_extra_bic, comparison_result_extra_bic)
+}
+
+comparison_df_extra_bic$smallest_bic <- apply(comparison_df_extra_bic[, -1], 1, get_smallest_bic)
+
+print(comparison_df_extra_bic)
+
+```
+
+## output best fitting models
+```{r}
+results_list_fix_sc_1_e$d
+results_list_fix_sc_2_e$i #significant
+results_list_fix_sc_2_e$a
+results_list_fix_sc_1_e$m #immer noch innerhalb der session sign.
+results_list_fix_sc_2_e$o #significant
+results_list_fix_sc_2_e$n
+results_list_fix_sc_1_e$de
+results_list_fix_dc_e$s
+
+
+print(mod_indices_list_fix_sc_2_e$i)
+print(mod_indices_list_fix_sc_2_e$a)
+print(mod_indices_list_fix_sc_2_e$o)
+print(mod_indices_list_fix_sc_2_e$n)
+
+print(mod_indices_list_fix_sc_1_e$d)
+print(mod_indices_list_fix_sc_1_e$m)
+print(mod_indices_list_fix_sc_1_e$de)
+
+```
+
+
+
+### Chi
+```{r}
+#full couplings
+#full couplings
+extra_model_chi_dc_fix <- list(d = results_list_fix_dc_e$d$fit[["chisq.scaled"]], 
+i = results_list_fix_dc_e$i$fit[["chisq.scaled"]], 
+a = results_list_fix_dc_e$a$fit[["chisq.scaled"]], 
+m = results_list_fix_dc_e$m$fit[["chisq.scaled"]], 
+o = results_list_fix_dc_e$o$fit[["chisq.scaled"]], 
+n = results_list_fix_dc_e$n$fit[["chisq.scaled"]], 
+de = results_list_fix_dc_e$de$fit[["chisq.scaled"]],
+s = results_list_fix_dc_e$s$fit[["chisq.scaled"]])
+
+extra_model_chi_dc_notfix <- list(d = results_list_notfix_dc_e$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_dc_e$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_dc_e$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_dc_e$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_dc_e$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_dc_e$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_dc_e$de$fit[["chisq.scaled"]],
+s = results_list_notfix_dc_e$s$fit[["chisq.scaled"]])
+
+# narcissism to situation perception
+# single couplings
+extra_model_chi_sc_1_fix <- list(d = results_list_fix_sc_1_e$d$fit[["chisq.scaled"]], 
+i = results_list_fix_sc_1_e$i$fit[["chisq.scaled"]], 
+a = results_list_fix_sc_1_e$a$fit[["chisq.scaled"]], 
+m = results_list_fix_sc_1_e$m$fit[["chisq.scaled"]], 
+o = results_list_fix_sc_1_e$o$fit[["chisq.scaled"]], 
+n = results_list_fix_sc_1_e$n$fit[["chisq.scaled"]], 
+de = results_list_fix_sc_1_e$de$fit[["chisq.scaled"]],
+s = results_list_fix_sc_1_e$s$fit[["chisq.scaled"]])
+
+# single couplings
+extra_model_chi_sc_1_notfix <- list(d = results_list_notfix_sc_1_e$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_sc_1_e$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_sc_1_e$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_sc_1_e$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_sc_1_e$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_sc_1_e$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_sc_1_e$de$fit[["chisq.scaled"]],
+s = results_list_notfix_sc_1_e$s$fit[["chisq.scaled"]])
+
+# situation perception to narcissism
+# single couplings
+extra_model_chi_sc_2_fix <- list(d = results_list_fix_sc_2_e$d$fit[["chisq.scaled"]], 
+i = results_list_fix_sc_2_e$i$fit[["chisq.scaled"]], 
+a = results_list_fix_sc_2_e$a$fit[["chisq.scaled"]], 
+m = results_list_fix_sc_2_e$m$fit[["chisq.scaled"]], 
+o = results_list_fix_sc_2_e$o$fit[["chisq.scaled"]], 
+n = results_list_fix_sc_2_e$n$fit[["chisq.scaled"]], 
+de = results_list_fix_sc_2_e$de$fit[["chisq.scaled"]],
+s = results_list_fix_sc_2_e$s$fit[["chisq.scaled"]])
+
+# single couplings
+extra_model_chi_sc_2_notfix <- list(d = results_list_notfix_sc_2_e$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_sc_2_e$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_sc_2_e$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_sc_2_e$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_sc_2_e$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_sc_2_e$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_sc_2_e$de$fit[["chisq.scaled"]],
+s = results_list_notfix_sc_2_e$s$fit[["chisq.scaled"]])
+
+#degrees of freedom
+results_list_fix_dc_e[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_dc_e[["d"]][["test"]][["standard"]][["df"]]
+results_list_fix_sc_1_e[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_sc_1_e[["d"]][["test"]][["standard"]][["df"]]
+results_list_fix_sc_2_e[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_sc_2_e[["d"]][["test"]][["standard"]][["df"]]
+```
+
+
+## Self-centered Antagonism
+
+### CFI, RMSEA, SRMR
+```{r}
+#full couplings
+antag_model_cfi_dc_fix <- list(d = results_list_fix_dc_a$d$fit[["cfi.robust"]], 
+i = results_list_fix_dc_a$i$fit[["cfi.robust"]], 
+a = results_list_fix_dc_a$a$fit[["cfi.robust"]], 
+m = results_list_fix_dc_a$m$fit[["cfi.robust"]], 
+o = results_list_fix_dc_a$o$fit[["cfi.robust"]], 
+n = results_list_fix_dc_a$n$fit[["cfi.robust"]], 
+de = results_list_fix_dc_a$de$fit[["cfi.robust"]],
+s = results_list_fix_dc_a$s$fit[["cfi.robust"]])
+
+antag_model_cfi_dc_notfix <- list(d = results_list_notfix_dc_a$d$fit[["cfi.robust"]], 
+i = results_list_notfix_dc_a$i$fit[["cfi.robust"]], 
+a = results_list_notfix_dc_a$a$fit[["cfi.robust"]], 
+m = results_list_notfix_dc_a$m$fit[["cfi.robust"]], 
+o = results_list_notfix_dc_a$o$fit[["cfi.robust"]], 
+n = results_list_notfix_dc_a$n$fit[["cfi.robust"]], 
+de = results_list_notfix_dc_a$de$fit[["cfi.robust"]],
+s = results_list_notfix_dc_a$s$fit[["cfi.robust"]])
+
+# narcissism to situation perception
+# single couplings
+antag_model_cfi_sc_1 <- list(d = results_list_fix_sc_1_a$d$fit[["cfi.robust"]], 
+i = results_list_fix_sc_1_a$i$fit[["cfi.robust"]], 
+a = results_list_fix_sc_1_a$a$fit[["cfi.robust"]], 
+m = results_list_fix_sc_1_a$m$fit[["cfi.robust"]], 
+o = results_list_fix_sc_1_a$o$fit[["cfi.robust"]], 
+n = results_list_fix_sc_1_a$n$fit[["cfi.robust"]], 
+de = results_list_fix_sc_1_a$de$fit[["cfi.robust"]],
+s = results_list_fix_sc_1_a$s$fit[["cfi.robust"]])
+
+# single couplings
+antag_model_cfi_sc_1_notfix <- list(d = results_list_notfix_sc_1_a$d$fit[["cfi.robust"]], 
+i = results_list_notfix_sc_1_a$i$fit[["cfi.robust"]], 
+a = results_list_notfix_sc_1_a$a$fit[["cfi.robust"]], 
+m = results_list_notfix_sc_1_a$m$fit[["cfi.robust"]], 
+o = results_list_notfix_sc_1_a$o$fit[["cfi.robust"]], 
+n = results_list_notfix_sc_1_a$n$fit[["cfi.robust"]], 
+de = results_list_notfix_sc_1_a$de$fit[["cfi.robust"]],
+s = results_list_notfix_sc_1_a$s$fit[["cfi.robust"]])
+
+# situation perception to narcissism
+# single couplings
+antag_model_cfi_sc_2 <- list(d = results_list_fix_sc_2_a$d$fit[["cfi.robust"]], 
+i = results_list_fix_sc_2_a$i$fit[["cfi.robust"]], 
+a = results_list_fix_sc_2_a$a$fit[["cfi.robust"]], 
+m = results_list_fix_sc_2_a$m$fit[["cfi.robust"]], 
+o = results_list_fix_sc_2_a$o$fit[["cfi.robust"]], 
+n = results_list_fix_sc_2_a$n$fit[["cfi.robust"]], 
+de = results_list_fix_sc_2_a$de$fit[["cfi.robust"]],
+s = results_list_fix_sc_2_a$s$fit[["cfi.robust"]])
+
+# single couplings
+antag_model_cfi_sc_2_notfix <- list(d = results_list_notfix_sc_2_a$d$fit[["cfi.robust"]], 
+i = results_list_notfix_sc_2_a$i$fit[["cfi.robust"]], 
+a = results_list_notfix_sc_2_a$a$fit[["cfi.robust"]], 
+m = results_list_notfix_sc_2_a$m$fit[["cfi.robust"]], 
+o = results_list_notfix_sc_2_a$o$fit[["cfi.robust"]], 
+n = results_list_notfix_sc_2_a$n$fit[["cfi.robust"]], 
+de = results_list_notfix_sc_2_a$de$fit[["cfi.robust"]],
+s = results_list_notfix_sc_2_a$s$fit[["cfi.robust"]])
+
+# comparison
+comparison_df_antag_cfi <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_antag_cfi <- data.frame(
+    letter = letter,
+    model1 = antag_model_cfi_dc_fix[[letter]],
+    model2 = antag_model_cfi_dc_notfix[[letter]],
+    model3 = antag_model_cfi_sc_1[[letter]],
+    model4 = antag_model_cfi_sc_1_notfix[[letter]],  
+    model5 = antag_model_cfi_sc_2[[letter]],  
+    model6 = antag_model_cfi_sc_2_notfix[[letter]]   
+  )
+  comparison_df_antag_cfi <- rbind(comparison_df_antag_cfi, comparison_result_antag_cfi)
+}
+
+# Find the largest CFI values
+comparison_df_antag_cfi$largest_cfi <- apply(comparison_df_antag_cfi[, -1], 1, get_largest_cfi)
+
+# RMSEA
+#full couplings
+antag_model_rmsea_dc_fix <- list(d = results_list_fix_dc_a$d$fit[["rmsea.robust"]], 
+i = results_list_fix_dc_a$i$fit[["rmsea.robust"]], 
+a = results_list_fix_dc_a$a$fit[["rmsea.robust"]], 
+m = results_list_fix_dc_a$m$fit[["rmsea.robust"]], 
+o = results_list_fix_dc_a$o$fit[["rmsea.robust"]], 
+n = results_list_fix_dc_a$n$fit[["rmsea.robust"]], 
+de = results_list_fix_dc_a$de$fit[["rmsea.robust"]],
+s = results_list_fix_dc_a$s$fit[["rmsea.robust"]])
+
+antag_model_rmsea_dc_notfix <- list(d = results_list_notfix_dc_a$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_dc_a$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_dc_a$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_dc_a$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_dc_a$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_dc_a$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_dc_a$de$fit[["rmsea.robust"]],
+s = results_list_notfix_dc_a$s$fit[["rmsea.robust"]])
+
+# narcissism to situation perception
+# single couplings
+antag_model_rmsea_sc_1 <- list(d = results_list_fix_sc_1_a$d$fit[["rmsea.robust"]], 
+i = results_list_fix_sc_1_a$i$fit[["rmsea.robust"]], 
+a = results_list_fix_sc_1_a$a$fit[["rmsea.robust"]], 
+m = results_list_fix_sc_1_a$m$fit[["rmsea.robust"]], 
+o = results_list_fix_sc_1_a$o$fit[["rmsea.robust"]], 
+n = results_list_fix_sc_1_a$n$fit[["rmsea.robust"]], 
+de = results_list_fix_sc_1_a$de$fit[["rmsea.robust"]],
+s = results_list_fix_sc_1_a$s$fit[["rmsea.robust"]])
+
+# single couplings
+antag_model_rmsea_sc_1_notfix <- list(d = results_list_notfix_sc_1_a$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_sc_1_a$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_sc_1_a$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_sc_1_a$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_sc_1_a$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_sc_1_a$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_sc_1_a$de$fit[["rmsea.robust"]],
+s = results_list_notfix_sc_1_a$s$fit[["rmsea.robust"]])
+
+# situation perception to narcissism
+# single couplings
+antag_model_rmsea_sc_2 <- list(d = results_list_fix_sc_2_a$d$fit[["rmsea.robust"]], 
+i = results_list_fix_sc_2_a$i$fit[["rmsea.robust"]], 
+a = results_list_fix_sc_2_a$a$fit[["rmsea.robust"]], 
+m = results_list_fix_sc_2_a$m$fit[["rmsea.robust"]], 
+o = results_list_fix_sc_2_a$o$fit[["rmsea.robust"]], 
+n = results_list_fix_sc_2_a$n$fit[["rmsea.robust"]], 
+de = results_list_fix_sc_2_a$de$fit[["rmsea.robust"]],
+s = results_list_fix_sc_2_a$s$fit[["rmsea.robust"]])
+
+# single couplings
+antag_model_rmsea_sc_2_notfix <- list(d = results_list_notfix_sc_2_a$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_sc_2_a$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_sc_2_a$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_sc_2_a$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_sc_2_a$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_sc_2_a$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_sc_2_a$de$fit[["rmsea.robust"]],
+s = results_list_notfix_sc_2_a$s$fit[["rmsea.robust"]])
+
+# comparison
+comparison_df_antag_rmsea <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_antag_rmsea <- data.frame(
+    letter = letter,
+    model1 = antag_model_rmsea_dc_fix[[letter]],
+    model2 = antag_model_rmsea_dc_notfix[[letter]],
+    model3 = antag_model_rmsea_sc_1[[letter]],
+    model4 = antag_model_rmsea_sc_1_notfix[[letter]],  
+    model5 = antag_model_rmsea_sc_2[[letter]],  
+    model6 = antag_model_rmsea_sc_2_notfix[[letter]]   
+  )
+  comparison_df_antag_rmsea <- rbind(comparison_df_antag_rmsea, comparison_result_antag_rmsea)
+}
+
+# Find the largest CFI values
+comparison_df_antag_rmsea$smallest_rmsea <- apply(comparison_df_antag_rmsea[, -1], 1, get_smallest_rmsea)
+
+# srmr
+#full couplings
+antag_model_srmr_dc_fix <- list(d = results_list_fix_dc_a$d$fit[["srmr"]], 
+i = results_list_fix_dc_a$i$fit[["srmr"]], 
+a = results_list_fix_dc_a$a$fit[["srmr"]], 
+m = results_list_fix_dc_a$m$fit[["srmr"]], 
+o = results_list_fix_dc_a$o$fit[["srmr"]], 
+n = results_list_fix_dc_a$n$fit[["srmr"]], 
+de = results_list_fix_dc_a$de$fit[["srmr"]],
+s = results_list_fix_dc_a$s$fit[["srmr"]])
+
+antag_model_srmr_dc_notfix <- list(d = results_list_notfix_dc_a$d$fit[["srmr"]], 
+i = results_list_notfix_dc_a$i$fit[["srmr"]], 
+a = results_list_notfix_dc_a$a$fit[["srmr"]], 
+m = results_list_notfix_dc_a$m$fit[["srmr"]], 
+o = results_list_notfix_dc_a$o$fit[["srmr"]], 
+n = results_list_notfix_dc_a$n$fit[["srmr"]], 
+de = results_list_notfix_dc_a$de$fit[["srmr"]],
+s = results_list_notfix_dc_a$s$fit[["srmr"]])
+
+# narcissism to situation perception
+# single couplings
+antag_model_srmr_sc_1 <- list(d = results_list_fix_sc_1_a$d$fit[["srmr"]], 
+i = results_list_fix_sc_1_a$i$fit[["srmr"]], 
+a = results_list_fix_sc_1_a$a$fit[["srmr"]], 
+m = results_list_fix_sc_1_a$m$fit[["srmr"]], 
+o = results_list_fix_sc_1_a$o$fit[["srmr"]], 
+n = results_list_fix_sc_1_a$n$fit[["srmr"]], 
+de = results_list_fix_sc_1_a$de$fit[["srmr"]],
+s = results_list_fix_sc_1_a$s$fit[["srmr"]])
+
+# single couplings
+antag_model_srmr_sc_1_notfix <- list(d = results_list_notfix_sc_1_a$d$fit[["srmr"]], 
+i = results_list_notfix_sc_1_a$i$fit[["srmr"]], 
+a = results_list_notfix_sc_1_a$a$fit[["srmr"]], 
+m = results_list_notfix_sc_1_a$m$fit[["srmr"]], 
+o = results_list_notfix_sc_1_a$o$fit[["srmr"]], 
+n = results_list_notfix_sc_1_a$n$fit[["srmr"]], 
+de = results_list_notfix_sc_1_a$de$fit[["srmr"]],
+s = results_list_notfix_sc_1_a$s$fit[["srmr"]])
+
+# situation perception to narcissism
+# single couplings
+antag_model_srmr_sc_2 <- list(d = results_list_fix_sc_2_a$d$fit[["srmr"]], 
+i = results_list_fix_sc_2_a$i$fit[["srmr"]], 
+a = results_list_fix_sc_2_a$a$fit[["srmr"]], 
+m = results_list_fix_sc_2_a$m$fit[["srmr"]], 
+o = results_list_fix_sc_2_a$o$fit[["srmr"]], 
+n = results_list_fix_sc_2_a$n$fit[["srmr"]], 
+de = results_list_fix_sc_2_a$de$fit[["srmr"]],
+s = results_list_fix_sc_2_a$s$fit[["srmr"]])
+
+# single couplings
+antag_model_srmr_sc_2_notfix <- list(d = results_list_notfix_sc_2_a$d$fit[["srmr"]], 
+i = results_list_notfix_sc_2_a$i$fit[["srmr"]], 
+a = results_list_notfix_sc_2_a$a$fit[["srmr"]], 
+m = results_list_notfix_sc_2_a$m$fit[["srmr"]], 
+o = results_list_notfix_sc_2_a$o$fit[["srmr"]], 
+n = results_list_notfix_sc_2_a$n$fit[["srmr"]], 
+de = results_list_notfix_sc_2_a$de$fit[["srmr"]],
+s = results_list_notfix_sc_2_a$s$fit[["srmr"]])
+
+# comparison
+comparison_df_antag_srmr <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_antag_srmr <- data.frame(
+    letter = letter,
+    model1 = antag_model_srmr_dc_fix[[letter]],
+    model2 = antag_model_srmr_dc_notfix[[letter]],
+    model3 = antag_model_srmr_sc_1[[letter]],
+    model4 = antag_model_srmr_sc_1_notfix[[letter]],  
+    model5 = antag_model_srmr_sc_2[[letter]],  
+    model6 = antag_model_srmr_sc_2_notfix[[letter]]   
+  )
+  comparison_df_antag_srmr <- rbind(comparison_df_antag_srmr, comparison_result_antag_srmr)
+}
+
+# Find the largest CFI values
+comparison_df_antag_srmr$smallest_srmr <- apply(comparison_df_antag_srmr[, -1], 1, get_smallest_srmr)
+print(comparison_df_antag_srmr)
+print(comparison_df_antag_rmsea)
+print(comparison_df_antag_cfi)
+```
+
+
+### BIC
+
+```{r}
+#full couplings
+antag_model_bic_dc_fix <- list(d = results_list_fix_dc_a$d$fit[["bic"]], 
+i = results_list_fix_dc_a$i$fit[["bic"]], 
+a = results_list_fix_dc_a$a$fit[["bic"]], 
+m = results_list_fix_dc_a$m$fit[["bic"]], 
+o = results_list_fix_dc_a$o$fit[["bic"]], 
+n = results_list_fix_dc_a$n$fit[["bic"]], 
+de = results_list_fix_dc_a$de$fit[["bic"]],
+s = results_list_fix_dc_a$s$fit[["bic"]])
+
+antag_model_bic_dc_notfix <- list(d = results_list_notfix_dc_a$d$fit[["bic"]], 
+i = results_list_notfix_dc_a$i$fit[["bic"]], 
+a = results_list_notfix_dc_a$a$fit[["bic"]], 
+m = results_list_notfix_dc_a$m$fit[["bic"]], 
+o = results_list_notfix_dc_a$o$fit[["bic"]], 
+n = results_list_notfix_dc_a$n$fit[["bic"]], 
+de = results_list_notfix_dc_a$de$fit[["bic"]],
+s = results_list_notfix_dc_a$s$fit[["bic"]])
+
+# narcissism to situation perception
+# single couplings
+antag_model_bic_sc_1_fix <- list(d = results_list_fix_sc_1_a$d$fit[["bic"]], 
+i = results_list_fix_sc_1_a$i$fit[["bic"]], 
+a = results_list_fix_sc_1_a$a$fit[["bic"]], 
+m = results_list_fix_sc_1_a$m$fit[["bic"]], 
+o = results_list_fix_sc_1_a$o$fit[["bic"]], 
+n = results_list_fix_sc_1_a$n$fit[["bic"]], 
+de = results_list_fix_sc_1_a$de$fit[["bic"]],
+s = results_list_fix_sc_1_a$s$fit[["bic"]])
+
+# single couplings
+antag_model_bic_sc_1_notfix <- list(d = results_list_notfix_sc_1_a$d$fit[["bic"]], 
+i = results_list_notfix_sc_1_a$i$fit[["bic"]], 
+a = results_list_notfix_sc_1_a$a$fit[["bic"]], 
+m = results_list_notfix_sc_1_a$m$fit[["bic"]], 
+o = results_list_notfix_sc_1_a$o$fit[["bic"]], 
+n = results_list_notfix_sc_1_a$n$fit[["bic"]], 
+de = results_list_notfix_sc_1_a$de$fit[["bic"]],
+s = results_list_notfix_sc_1_a$s$fit[["bic"]])
+
+# situation perception to narcissism
+# single couplings
+antag_model_bic_sc_2_fix <- list(d = results_list_fix_sc_2_a$d$fit[["bic"]], 
+i = results_list_fix_sc_2_a$i$fit[["bic"]], 
+a = results_list_fix_sc_2_a$a$fit[["bic"]], 
+m = results_list_fix_sc_2_a$m$fit[["bic"]], 
+o = results_list_fix_sc_2_a$o$fit[["bic"]], 
+n = results_list_fix_sc_2_a$n$fit[["bic"]], 
+de = results_list_fix_sc_2_a$de$fit[["bic"]],
+s = results_list_fix_sc_2_a$s$fit[["bic"]])
+
+# single couplings
+antag_model_bic_sc_2_notfix <- list(d = results_list_notfix_sc_2_a$d$fit[["bic"]], 
+i = results_list_notfix_sc_2_a$i$fit[["bic"]], 
+a = results_list_notfix_sc_2_a$a$fit[["bic"]], 
+m = results_list_notfix_sc_2_a$m$fit[["bic"]], 
+o = results_list_notfix_sc_2_a$o$fit[["bic"]], 
+n = results_list_notfix_sc_2_a$n$fit[["bic"]], 
+de = results_list_notfix_sc_2_a$de$fit[["bic"]],
+s = results_list_notfix_sc_2_a$s$fit[["bic"]])
+
+# comparison
+comparison_df_antag_bic <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_antag_bic <- data.frame(
+    letter = letter,
+    model1 = antag_model_bic_dc_fix[[letter]],
+    model2 = antag_model_bic_dc_notfix[[letter]],
+    model3 = antag_model_bic_sc_1_fix[[letter]],
+    model4 = antag_model_bic_sc_1_notfix[[letter]],  
+    model5 = antag_model_bic_sc_2_fix[[letter]],  
+    model6 = antag_model_bic_sc_2_notfix[[letter]]   
+  )
+  comparison_df_antag_bic <- rbind(comparison_df_antag_bic, comparison_result_antag_bic)
+}
+
+comparison_df_antag_bic$smallest_bic <- apply(comparison_df_antag_bic[, -1], 1, get_smallest_bic)
+
+print(comparison_df_antag_bic)
+
+```
+
+## output best fitting models
+```{r}
+results_list_fix_sc_2_a$d #significant
+results_list_fix_sc_2_a$i #sign
+results_list_fix_sc_2_a$a
+results_list_fix_sc_1_a$m
+results_list_fix_sc_1_a$o
+results_list_fix_sc_2_a$n #signficant
+results_list_fix_sc_1_a$de
+results_list_fix_sc_1_a$s
+
+print(mod_indices_list_fix_sc_2_a$d)
+print(mod_indices_list_fix_sc_2_a$i)
+print(mod_indices_list_fix_sc_2_a$a)
+print(mod_indices_list_fix_sc_2_a$n)
+
+print(mod_indices_list_fix_sc_1_a$m)
+print(mod_indices_list_fix_sc_1_a$o)
+print(mod_indices_list_fix_sc_1_a$de)
+print(mod_indices_list_fix_sc_1_a$s)
+```
+
+
+### Chi
+```{r}
+#full couplings
+antag_model_chi_dc_fix <- list(d = results_list_fix_dc_a$d$fit[["chisq.scaled"]], 
+i = results_list_fix_dc_a$i$fit[["chisq.scaled"]], 
+a = results_list_fix_dc_a$a$fit[["chisq.scaled"]], 
+m = results_list_fix_dc_a$m$fit[["chisq.scaled"]], 
+o = results_list_fix_dc_a$o$fit[["chisq.scaled"]], 
+n = results_list_fix_dc_a$n$fit[["chisq.scaled"]], 
+de = results_list_fix_dc_a$de$fit[["chisq.scaled"]],
+s = results_list_fix_dc_a$s$fit[["chisq.scaled"]])
+print(antag_model_chi_dc_fix)
+
+antag_model_chi_dc_notfix <- list(d = results_list_notfix_dc_a$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_dc_a$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_dc_a$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_dc_a$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_dc_a$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_dc_a$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_dc_a$de$fit[["chisq.scaled"]],
+s = results_list_notfix_dc_a$s$fit[["chisq.scaled"]])
+print(antag_model_chi_dc_notfix)
+
+# narcissism to situation perception
+# single couplings
+antag_model_chi_sc_1 <- list(d = results_list_fix_sc_1_a$d$fit[["chisq.scaled"]], 
+i = results_list_fix_sc_1_a$i$fit[["chisq.scaled"]], 
+a = results_list_fix_sc_1_a$a$fit[["chisq.scaled"]], 
+m = results_list_fix_sc_1_a$m$fit[["chisq.scaled"]], 
+o = results_list_fix_sc_1_a$o$fit[["chisq.scaled"]], 
+n = results_list_fix_sc_1_a$n$fit[["chisq.scaled"]], 
+de = results_list_fix_sc_1_a$de$fit[["chisq.scaled"]],
+s = results_list_fix_sc_1_a$s$fit[["chisq.scaled"]])
+print(antag_model_chi_sc_1)
+
+# single couplings
+antag_model_chi_sc_1_notfix <- list(d = results_list_notfix_sc_1_a$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_sc_1_a$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_sc_1_a$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_sc_1_a$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_sc_1_a$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_sc_1_a$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_sc_1_a$de$fit[["chisq.scaled"]],
+s = results_list_notfix_sc_1_a$s$fit[["chisq.scaled"]])
+print(antag_model_chi_sc_1_notfix)
+
+# situation perception to narcissism
+# single couplings
+antag_model_chi_sc_2 <- list(d = results_list_fix_sc_2_a$d$fit[["chisq.scaled"]], 
+i = results_list_fix_sc_2_a$i$fit[["chisq.scaled"]], 
+a = results_list_fix_sc_2_a$a$fit[["chisq.scaled"]], 
+m = results_list_fix_sc_2_a$m$fit[["chisq.scaled"]], 
+o = results_list_fix_sc_2_a$o$fit[["chisq.scaled"]], 
+n = results_list_fix_sc_2_a$n$fit[["chisq.scaled"]], 
+de = results_list_fix_sc_2_a$de$fit[["chisq.scaled"]],
+s = results_list_fix_sc_2_a$s$fit[["chisq.scaled"]])
+print(antag_model_chi_sc_2)
+# single couplings
+antag_model_chi_sc_2_notfix <- list(d = results_list_notfix_sc_2_a$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_sc_2_a$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_sc_2_a$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_sc_2_a$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_sc_2_a$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_sc_2_a$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_sc_2_a$de$fit[["chisq.scaled"]],
+s = results_list_notfix_sc_2_a$s$fit[["chisq.scaled"]])
+print(antag_model_chi_sc_2)
+
+#degrees of freedom
+results_list_fix_dc_a[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_dc_a[["d"]][["test"]][["standard"]][["df"]]
+results_list_fix_sc_1_a[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_sc_1_a[["d"]][["test"]][["standard"]][["df"]]
+results_list_fix_sc_2_a[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_sc_2_a[["d"]][["test"]][["standard"]][["df"]]
+```
+
+## Narcisstic Neuroticism
+
+### CFI, RMSEA, SRMR
+```{r}
+#full couplings
+neuro_model_cfi_dc_fix <- list(d = results_list_fix_dc_n$d$fit[["cfi.robust"]], 
+i = results_list_fix_dc_n$i$fit[["cfi.robust"]], 
+a = results_list_fix_dc_n$a$fit[["cfi.robust"]], 
+m = results_list_fix_dc_n$m$fit[["cfi.robust"]], 
+o = results_list_fix_dc_n$o$fit[["cfi.robust"]], 
+n = results_list_fix_dc_n$n$fit[["cfi.robust"]], 
+de = results_list_fix_dc_n$de$fit[["cfi.robust"]],
+s = results_list_fix_dc_n$s$fit[["cfi.robust"]])
+
+neuro_model_cfi_dc_notfix <- list(d = results_list_notfix_dc_n$d$fit[["cfi.robust"]], 
+i = results_list_notfix_dc_n$i$fit[["cfi.robust"]], 
+a = results_list_notfix_dc_n$a$fit[["cfi.robust"]], 
+m = results_list_notfix_dc_n$m$fit[["cfi.robust"]], 
+o = results_list_notfix_dc_n$o$fit[["cfi.robust"]], 
+n = results_list_notfix_dc_n$n$fit[["cfi.robust"]], 
+de = results_list_notfix_dc_n$de$fit[["cfi.robust"]],
+s = results_list_notfix_dc_n$s$fit[["cfi.robust"]])
+
+# narcissism to situation perception
+# single couplings
+neuro_model_cfi_sc_1 <- list(d = results_list_fix_sc_1_n$d$fit[["cfi.robust"]], 
+i = results_list_fix_sc_1_n$i$fit[["cfi.robust"]], 
+a = results_list_fix_sc_1_n$a$fit[["cfi.robust"]], 
+m = results_list_fix_sc_1_n$m$fit[["cfi.robust"]], 
+o = results_list_fix_sc_1_n$o$fit[["cfi.robust"]], 
+n = results_list_fix_sc_1_n$n$fit[["cfi.robust"]], 
+de = results_list_fix_sc_1_n$de$fit[["cfi.robust"]],
+s = results_list_fix_sc_1_n$s$fit[["cfi.robust"]])
+
+# single couplings
+neuro_model_cfi_sc_1_notfix <- list(d = results_list_notfix_sc_1_n$d$fit[["cfi.robust"]], 
+i = results_list_notfix_sc_1_n$i$fit[["cfi.robust"]], 
+a = results_list_notfix_sc_1_n$a$fit[["cfi.robust"]], 
+m = results_list_notfix_sc_1_n$m$fit[["cfi.robust"]], 
+o = results_list_notfix_sc_1_n$o$fit[["cfi.robust"]], 
+n = results_list_notfix_sc_1_n$n$fit[["cfi.robust"]], 
+de = results_list_notfix_sc_1_n$de$fit[["cfi.robust"]],
+s = results_list_notfix_sc_1_n$s$fit[["cfi.robust"]])
+
+# situation perception to narcissism
+# single couplings
+neuro_model_cfi_sc_2 <- list(d = results_list_fix_sc_2_n$d$fit[["cfi.robust"]], 
+i = results_list_fix_sc_2_n$i$fit[["cfi.robust"]], 
+a = results_list_fix_sc_2_n$a$fit[["cfi.robust"]], 
+m = results_list_fix_sc_2_n$m$fit[["cfi.robust"]], 
+o = results_list_fix_sc_2_n$o$fit[["cfi.robust"]], 
+n = results_list_fix_sc_2_n$n$fit[["cfi.robust"]], 
+de = results_list_fix_sc_2_n$de$fit[["cfi.robust"]],
+s = results_list_fix_sc_2_n$s$fit[["cfi.robust"]])
+
+# single couplings
+neuro_model_cfi_sc_2_notfix <- list(d = results_list_notfix_sc_2_n$d$fit[["cfi.robust"]], 
+i = results_list_notfix_sc_2_n$i$fit[["cfi.robust"]], 
+a = results_list_notfix_sc_2_n$a$fit[["cfi.robust"]], 
+m = results_list_notfix_sc_2_n$m$fit[["cfi.robust"]], 
+o = results_list_notfix_sc_2_n$o$fit[["cfi.robust"]], 
+n = results_list_notfix_sc_2_n$n$fit[["cfi.robust"]], 
+de = results_list_notfix_sc_2_n$de$fit[["cfi.robust"]],
+s = results_list_notfix_sc_2_n$s$fit[["cfi.robust"]])
+
+# comparison
+comparison_df_neuro_cfi <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_neuro_cfi <- data.frame(
+    letter = letter,
+    model1 = neuro_model_cfi_dc_fix[[letter]],
+    model2 = neuro_model_cfi_dc_notfix[[letter]],
+    model3 = neuro_model_cfi_sc_1[[letter]],
+    model4 = neuro_model_cfi_sc_1_notfix[[letter]],  
+    model5 = neuro_model_cfi_sc_2[[letter]],  
+    model6 = neuro_model_cfi_sc_2_notfix[[letter]]   
+  )
+  comparison_df_neuro_cfi <- rbind(comparison_df_neuro_cfi, comparison_result_neuro_cfi)
+}
+
+# Find the largest CFI values
+comparison_df_neuro_cfi$largest_cfi <- apply(comparison_df_neuro_cfi[, -1], 1, get_largest_cfi)
+
+# RMSEA
+#full couplings
+neuro_model_rmsea_dc_fix <- list(d = results_list_fix_dc_n$d$fit[["rmsea.robust"]], 
+i = results_list_fix_dc_n$i$fit[["rmsea.robust"]], 
+a = results_list_fix_dc_n$a$fit[["rmsea.robust"]], 
+m = results_list_fix_dc_n$m$fit[["rmsea.robust"]], 
+o = results_list_fix_dc_n$o$fit[["rmsea.robust"]], 
+n = results_list_fix_dc_n$n$fit[["rmsea.robust"]], 
+de = results_list_fix_dc_n$de$fit[["rmsea.robust"]],
+s = results_list_fix_dc_n$s$fit[["rmsea.robust"]])
+
+neuro_model_rmsea_dc_notfix <- list(d = results_list_notfix_dc_n$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_dc_n$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_dc_n$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_dc_n$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_dc_n$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_dc_n$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_dc_n$de$fit[["rmsea.robust"]],
+s = results_list_notfix_dc_n$s$fit[["rmsea.robust"]])
+
+# narcissism to situation perception
+# single couplings
+neuro_model_rmsea_sc_1 <- list(d = results_list_fix_sc_1_n$d$fit[["rmsea.robust"]], 
+i = results_list_fix_sc_1_n$i$fit[["rmsea.robust"]], 
+a = results_list_fix_sc_1_n$a$fit[["rmsea.robust"]], 
+m = results_list_fix_sc_1_n$m$fit[["rmsea.robust"]], 
+o = results_list_fix_sc_1_n$o$fit[["rmsea.robust"]], 
+n = results_list_fix_sc_1_n$n$fit[["rmsea.robust"]], 
+de = results_list_fix_sc_1_n$de$fit[["rmsea.robust"]],
+s = results_list_fix_sc_1_n$s$fit[["rmsea.robust"]])
+
+# single couplings
+neuro_model_rmsea_sc_1_notfix <- list(d = results_list_notfix_sc_1_n$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_sc_1_n$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_sc_1_n$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_sc_1_n$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_sc_1_n$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_sc_1_n$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_sc_1_n$de$fit[["rmsea.robust"]],
+s = results_list_notfix_sc_1_n$s$fit[["rmsea.robust"]])
+
+# situation perception to narcissism
+# single couplings
+neuro_model_rmsea_sc_2 <- list(d = results_list_fix_sc_2_n$d$fit[["rmsea.robust"]], 
+i = results_list_fix_sc_2_n$i$fit[["rmsea.robust"]], 
+a = results_list_fix_sc_2_n$a$fit[["rmsea.robust"]], 
+m = results_list_fix_sc_2_n$m$fit[["rmsea.robust"]], 
+o = results_list_fix_sc_2_n$o$fit[["rmsea.robust"]], 
+n = results_list_fix_sc_2_n$n$fit[["rmsea.robust"]], 
+de = results_list_fix_sc_2_n$de$fit[["rmsea.robust"]],
+s = results_list_fix_sc_2_n$s$fit[["rmsea.robust"]])
+
+# single couplings
+neuro_model_rmsea_sc_2_notfix <- list(d = results_list_notfix_sc_2_n$d$fit[["rmsea.robust"]], 
+i = results_list_notfix_sc_2_n$i$fit[["rmsea.robust"]], 
+a = results_list_notfix_sc_2_n$a$fit[["rmsea.robust"]], 
+m = results_list_notfix_sc_2_n$m$fit[["rmsea.robust"]], 
+o = results_list_notfix_sc_2_n$o$fit[["rmsea.robust"]], 
+n = results_list_notfix_sc_2_n$n$fit[["rmsea.robust"]], 
+de = results_list_notfix_sc_2_n$de$fit[["rmsea.robust"]],
+s = results_list_notfix_sc_2_n$s$fit[["rmsea.robust"]])
+
+# comparison
+comparison_df_neuro_rmsea <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_neuro_rmsea <- data.frame(
+    letter = letter,
+    model1 = neuro_model_rmsea_dc_fix[[letter]],
+    model2 = neuro_model_rmsea_dc_notfix[[letter]],
+    model3 = neuro_model_rmsea_sc_1[[letter]],
+    model4 = neuro_model_rmsea_sc_1[[letter]],  
+    model5 = neuro_model_rmsea_sc_2[[letter]],  
+    model6 = neuro_model_rmsea_sc_2[[letter]]   
+  )
+  comparison_df_neuro_rmsea <- rbind(comparison_df_neuro_rmsea, comparison_result_neuro_rmsea)
+}
+
+# Find the largest CFI values
+comparison_df_neuro_rmsea$smallest_rmsea <- apply(comparison_df_neuro_rmsea[, -1], 1, get_smallest_rmsea)
+
+# srmr
+#full couplings
+neuro_model_srmr_dc_fix <- list(d = results_list_fix_dc_n$d$fit[["srmr"]], 
+i = results_list_fix_dc_n$i$fit[["srmr"]], 
+a = results_list_fix_dc_n$a$fit[["srmr"]], 
+m = results_list_fix_dc_n$m$fit[["srmr"]], 
+o = results_list_fix_dc_n$o$fit[["srmr"]], 
+n = results_list_fix_dc_n$n$fit[["srmr"]], 
+de = results_list_fix_dc_n$de$fit[["srmr"]],
+s = results_list_fix_dc_n$s$fit[["srmr"]])
+
+neuro_model_srmr_dc_notfix <- list(d = results_list_notfix_dc_n$d$fit[["srmr"]], 
+i = results_list_notfix_dc_n$i$fit[["srmr"]], 
+a = results_list_notfix_dc_n$a$fit[["srmr"]], 
+m = results_list_notfix_dc_n$m$fit[["srmr"]], 
+o = results_list_notfix_dc_n$o$fit[["srmr"]], 
+n = results_list_notfix_dc_n$n$fit[["srmr"]], 
+de = results_list_notfix_dc_n$de$fit[["srmr"]],
+s = results_list_notfix_dc_n$s$fit[["srmr"]])
+
+# narcissism to situation perception
+# single couplings
+neuro_model_srmr_sc_1 <- list(d = results_list_fix_sc_1_n$d$fit[["srmr"]], 
+i = results_list_fix_sc_1_n$i$fit[["srmr"]], 
+a = results_list_fix_sc_1_n$a$fit[["srmr"]], 
+m = results_list_fix_sc_1_n$m$fit[["srmr"]], 
+o = results_list_fix_sc_1_n$o$fit[["srmr"]], 
+n = results_list_fix_sc_1_n$n$fit[["srmr"]], 
+de = results_list_fix_sc_1_n$de$fit[["srmr"]],
+s = results_list_fix_sc_1_n$s$fit[["srmr"]])
+
+# single couplings
+neuro_model_srmr_sc_1_notfix <- list(d = results_list_notfix_sc_1_n$d$fit[["srmr"]], 
+i = results_list_notfix_sc_1_n$i$fit[["srmr"]], 
+a = results_list_notfix_sc_1_n$a$fit[["srmr"]], 
+m = results_list_notfix_sc_1_n$m$fit[["srmr"]], 
+o = results_list_notfix_sc_1_n$o$fit[["srmr"]], 
+n = results_list_notfix_sc_1_n$n$fit[["srmr"]], 
+de = results_list_notfix_sc_1_n$de$fit[["srmr"]],
+s = results_list_notfix_sc_1_n$s$fit[["srmr"]])
+
+# situation perception to narcissism
+# single couplings
+neuro_model_srmr_sc_2 <- list(d = results_list_fix_sc_2_n$d$fit[["srmr"]], 
+i = results_list_fix_sc_2_n$i$fit[["srmr"]], 
+a = results_list_fix_sc_2_n$a$fit[["srmr"]], 
+m = results_list_fix_sc_2_n$m$fit[["srmr"]], 
+o = results_list_fix_sc_2_n$o$fit[["srmr"]], 
+n = results_list_fix_sc_2_n$n$fit[["srmr"]], 
+de = results_list_fix_sc_2_n$de$fit[["srmr"]],
+s = results_list_fix_sc_2_n$s$fit[["srmr"]])
+
+# single couplings
+neuro_model_srmr_sc_2_notfix <- list(d = results_list_notfix_sc_2_n$d$fit[["srmr"]], 
+i = results_list_notfix_sc_2_n$i$fit[["srmr"]], 
+a = results_list_notfix_sc_2_n$a$fit[["srmr"]], 
+m = results_list_notfix_sc_2_n$m$fit[["srmr"]], 
+o = results_list_notfix_sc_2_n$o$fit[["srmr"]], 
+n = results_list_notfix_sc_2_n$n$fit[["srmr"]], 
+de = results_list_notfix_sc_2_n$de$fit[["srmr"]],
+s = results_list_notfix_sc_2_n$s$fit[["srmr"]])
+
+# comparison
+comparison_df_neuro_srmr <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_neuro_srmr <- data.frame(
+    letter = letter,
+    model1 = neuro_model_srmr_dc_fix[[letter]],
+    model2 = neuro_model_srmr_dc_notfix[[letter]],
+    model3 = neuro_model_srmr_sc_1[[letter]],
+    model4 = neuro_model_srmr_sc_1_notfix[[letter]],  
+    model5 = neuro_model_srmr_sc_2[[letter]],  
+    model6 = neuro_model_srmr_sc_2_notfix[[letter]]   
+  )
+  comparison_df_neuro_srmr <- rbind(comparison_df_neuro_srmr, comparison_result_neuro_srmr)
+}
+
+# Find the largest CFI values
+comparison_df_neuro_srmr$smallest_srmr <- apply(comparison_df_neuro_srmr[, -1], 1, get_smallest_srmr)
+
+print(comparison_df_neuro_srmr)
+print(comparison_df_neuro_rmsea)
+print(comparison_df_neuro_cfi)
+```
+
+###BIC
+```{r}
+# BIC
+#full couplings
+neuro_model_bic_dc_fix <- list(d = results_list_fix_dc_n$d$fit[["bic"]], 
+i = results_list_fix_dc_n$i$fit[["bic"]], 
+a = results_list_fix_dc_n$a$fit[["bic"]], 
+m = results_list_fix_dc_n$m$fit[["bic"]], 
+o = results_list_fix_dc_n$o$fit[["bic"]], 
+n = results_list_fix_dc_n$n$fit[["bic"]], 
+de = results_list_fix_dc_n$de$fit[["bic"]],
+s = results_list_fix_dc_n$s$fit[["bic"]])
+
+neuro_model_bic_dc_notfix <- list(d = results_list_notfix_dc_n$d$fit[["bic"]], 
+i = results_list_notfix_dc_n$i$fit[["bic"]], 
+a = results_list_notfix_dc_n$a$fit[["bic"]], 
+m = results_list_notfix_dc_n$m$fit[["bic"]], 
+o = results_list_notfix_dc_n$o$fit[["bic"]], 
+n = results_list_notfix_dc_n$n$fit[["bic"]], 
+de = results_list_notfix_dc_n$de$fit[["bic"]],
+s = results_list_notfix_dc_n$s$fit[["bic"]])
+
+# narcissism to situation perception
+# single couplings
+neuro_model_bic_sc_1_fix <- list(d = results_list_fix_sc_1_n$d$fit[["bic"]], 
+i = results_list_fix_sc_1_n$i$fit[["bic"]], 
+a = results_list_fix_sc_1_n$a$fit[["bic"]], 
+m = results_list_fix_sc_1_n$m$fit[["bic"]], 
+o = results_list_fix_sc_1_n$o$fit[["bic"]], 
+n = results_list_fix_sc_1_n$n$fit[["bic"]], 
+de = results_list_fix_sc_1_n$de$fit[["bic"]],
+s = results_list_fix_sc_1_n$s$fit[["bic"]])
+
+# single couplings
+neuro_model_bic_sc_1_notfix <- list(d = results_list_notfix_sc_1_n$d$fit[["bic"]], 
+i = results_list_notfix_sc_1_n$i$fit[["bic"]], 
+a = results_list_notfix_sc_1_n$a$fit[["bic"]], 
+m = results_list_notfix_sc_1_n$m$fit[["bic"]], 
+o = results_list_notfix_sc_1_n$o$fit[["bic"]], 
+n = results_list_notfix_sc_1_n$n$fit[["bic"]], 
+de = results_list_notfix_sc_1_n$de$fit[["bic"]],
+s = results_list_notfix_sc_1_n$s$fit[["bic"]])
+
+# situation perception to narcissism
+# single couplings
+neuro_model_bic_sc_2_fix <- list(d = results_list_fix_sc_2_n$d$fit[["bic"]], 
+i = results_list_fix_sc_2_n$i$fit[["bic"]], 
+a = results_list_fix_sc_2_n$a$fit[["bic"]], 
+m = results_list_fix_sc_2_n$m$fit[["bic"]], 
+o = results_list_fix_sc_2_n$o$fit[["bic"]], 
+n = results_list_fix_sc_2_n$n$fit[["bic"]], 
+de = results_list_fix_sc_2_n$de$fit[["bic"]],
+s = results_list_fix_sc_2_n$s$fit[["bic"]])
+
+# single couplings
+neuro_model_bic_sc_2_notfix <- list(d = results_list_notfix_sc_2_n$d$fit[["bic"]], 
+i = results_list_notfix_sc_2_n$i$fit[["bic"]], 
+a = results_list_notfix_sc_2_n$a$fit[["bic"]], 
+m = results_list_notfix_sc_2_n$m$fit[["bic"]], 
+o = results_list_notfix_sc_2_n$o$fit[["bic"]], 
+n = results_list_notfix_sc_2_n$n$fit[["bic"]], 
+de = results_list_notfix_sc_2_n$de$fit[["bic"]],
+s = results_list_notfix_sc_2_n$s$fit[["bic"]])
+
+# comparison
+comparison_df_neuro_bic <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_neuro_bic <- data.frame(
+    letter = letter,
+    model1 = neuro_model_bic_dc_fix[[letter]],
+    model2 = neuro_model_bic_dc_notfix[[letter]],
+    model3 = neuro_model_bic_sc_1_fix[[letter]],
+    model4 = neuro_model_bic_sc_1_notfix[[letter]],  
+    model5 = neuro_model_bic_sc_2_fix[[letter]],  
+    model6 = neuro_model_bic_sc_2_notfix[[letter]]   
+  )
+  comparison_df_neuro_bic <- rbind(comparison_df_neuro_bic, comparison_result_neuro_bic)
+}
+
+comparison_df_neuro_bic$smallest_bic <- apply(comparison_df_neuro_bic[, -1], 1, get_smallest_bic)
+
+print(comparison_df_neuro_bic)
+
+```
+
+
+## output best fitting models
+```{r}
+results_list_fix_sc_2_n$d
+results_list_fix_sc_2_n$i
+results_list_fix_sc_1_n$a
+results_list_fix_sc_2_n$m
+results_list_fix_sc_2_n$o
+results_list_fix_sc_2_n$n #here cross-lagged significant
+results_list_fix_sc_2_n$de
+results_list_fix_sc_2_n$s
+
+print(mod_indices_list_fix_sc_2_n$d)
+print(mod_indices_list_fix_sc_2_n$i)
+print(mod_indices_list_fix_sc_2_n$m)
+print(mod_indices_list_fix_sc_2_n$o)
+print(mod_indices_list_fix_sc_2_n$n)
+print(mod_indices_list_fix_sc_2_n$de)
+print(mod_indices_list_fix_sc_2_n$ds)
+
+print(mod_indices_list_fix_sc_2_n$a)
+```
+
+
+### Chi
+```{r}
+#full couplings
+neuro_model_chi_dc_fix <- list(d = results_list_fix_dc_n$d$fit[["chisq.scaled"]], 
+i = results_list_fix_dc_n$i$fit[["chisq.scaled"]], 
+a = results_list_fix_dc_n$a$fit[["chisq.scaled"]], 
+m = results_list_fix_dc_n$m$fit[["chisq.scaled"]], 
+o = results_list_fix_dc_n$o$fit[["chisq.scaled"]], 
+n = results_list_fix_dc_n$n$fit[["chisq.scaled"]], 
+de = results_list_fix_dc_n$de$fit[["chisq.scaled"]],
+s = results_list_fix_dc_n$s$fit[["chisq.scaled"]])
+print(neuro_model_chi_dc_fix)
+
+neuro_model_chi_dc_notfix <- list(d = results_list_notfix_dc_n$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_dc_n$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_dc_n$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_dc_n$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_dc_n$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_dc_n$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_dc_n$de$fit[["chisq.scaled"]],
+s = results_list_notfix_dc_n$s$fit[["chisq.scaled"]])
+print(neuro_model_chi_dc_notfix)
+
+# narcissism to situation perception
+# single couplings
+neuro_model_chi_sc_1 <- list(d = results_list_fix_sc_1_n$d$fit[["chisq.scaled"]], 
+i = results_list_fix_sc_1_n$i$fit[["chisq.scaled"]], 
+a = results_list_fix_sc_1_n$a$fit[["chisq.scaled"]], 
+m = results_list_fix_sc_1_n$m$fit[["chisq.scaled"]], 
+o = results_list_fix_sc_1_n$o$fit[["chisq.scaled"]], 
+n = results_list_fix_sc_1_n$n$fit[["chisq.scaled"]], 
+de = results_list_fix_sc_1_n$de$fit[["chisq.scaled"]],
+s = results_list_fix_sc_1_n$s$fit[["chisq.scaled"]])
+print(neuro_model_chi_sc_1)
+
+# single couplings
+neuro_model_chi_sc_1_notfix <- list(d = results_list_notfix_sc_1_n$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_sc_1_n$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_sc_1_n$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_sc_1_n$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_sc_1_n$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_sc_1_n$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_sc_1_n$de$fit[["chisq.scaled"]],
+s = results_list_notfix_sc_1_n$s$fit[["chisq.scaled"]])
+print(neuro_model_chi_sc_1_notfix)
+
+# situation perception to narcissism
+# single couplings
+neuro_model_chi_sc_2 <- list(d = results_list_fix_sc_2_n$d$fit[["chisq.scaled"]], 
+i = results_list_fix_sc_2_n$i$fit[["chisq.scaled"]], 
+a = results_list_fix_sc_2_n$a$fit[["chisq.scaled"]], 
+m = results_list_fix_sc_2_n$m$fit[["chisq.scaled"]], 
+o = results_list_fix_sc_2_n$o$fit[["chisq.scaled"]], 
+n = results_list_fix_sc_2_n$n$fit[["chisq.scaled"]], 
+de = results_list_fix_sc_2_n$de$fit[["chisq.scaled"]],
+s = results_list_fix_sc_2_n$s$fit[["chisq.scaled"]])
+print(neuro_model_chi_sc_2)
+# single couplings
+neuro_model_chi_sc_2_notfix <- list(d = results_list_notfix_sc_2_n$d$fit[["chisq.scaled"]], 
+i = results_list_notfix_sc_2_n$i$fit[["chisq.scaled"]], 
+a = results_list_notfix_sc_2_n$a$fit[["chisq.scaled"]], 
+m = results_list_notfix_sc_2_n$m$fit[["chisq.scaled"]], 
+o = results_list_notfix_sc_2_n$o$fit[["chisq.scaled"]], 
+n = results_list_notfix_sc_2_n$n$fit[["chisq.scaled"]], 
+de = results_list_notfix_sc_2_n$de$fit[["chisq.scaled"]],
+s = results_list_notfix_sc_2_n$s$fit[["chisq.scaled"]])
+print(neuro_model_chi_sc_2_notfix)
+
+#degrees of freedom
+results_list_fix_dc_n[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_dc_n[["d"]][["test"]][["standard"]][["df"]]
+results_list_fix_sc_1_n[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_sc_1_n[["d"]][["test"]][["standard"]][["df"]]
+results_list_fix_sc_2_n[["d"]][["test"]][["standard"]][["df"]]
+results_list_notfix_sc_2_n[["d"]][["test"]][["standard"]][["df"]]
+```
+
+# 4. Summary of Findings
+```{r}
+results_list_fix_sc_2_e$d
+results_list_fix_sc_2_e$i
+results_list_fix_sc_2_e$a
+results_list_fix_sc_2_e$m
+results_list_fix_sc_2_e$o
+results_list_fix_sc_2_e$n
+results_list_fix_sc_2_e$de
+results_list_fix_sc_2_e$s
+
+results_list_fix_dc_a$d
+results_list_fix_dc_a$i
+results_list_fix_dc_a$a
+results_list_fix_dc_a$m
+results_list_fix_dc_a$o
+results_list_fix_dc_a$n
+results_list_fix_dc_a$de
+results_list_fix_dc_a$s
+
+results_list_fix_dc_n$d
+results_list_fix_dc_n$i
+results_list_fix_dc_n$a
+results_list_fix_dc_n$m
+results_list_fix_dc_n$o
+results_list_fix_dc_n$n
+results_list_fix_dc_n$de
+results_list_fix_dc_n$s
+```
+

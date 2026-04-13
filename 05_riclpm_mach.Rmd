@@ -1,0 +1,613 @@
+---
+title: "05_RICLPM_Mach"
+output:
+  html_document:
+    code_folding: hide
+    number_sections: yes
+    toc: yes
+    toc_float:
+      collapsed: false
+editor_options:
+  chunk_output_type: console
+---
+
+# Overview
+
+Random Intercept Cross-Lagged Panel Models (RI-CLPM; Hamaker et al., 2015)
+examining bidirectional within-person relations between state Machiavellianism
+and situation perception (DIAMONDS).
+
+**Time structure:** 6 sessions × 2 timepoints (pre = 0, post = 2) = 12
+occasions per person. Mid-session (session_time = 1) is excluded because
+Mach was not assessed at mid.
+
+**Column naming convention:** `[variable]_[session][timepoint]`
+e.g., `mach_10` = session 1, pre; `mach_12` = session 1, post;
+      `mach_20` = session 2, pre; etc.
+
+**Lag types:**
+- Proximal (within-session): pre → post (minutes apart)
+  e.g., `mach_10` → `mach_12`
+- Distal (between-session): post → next pre (one week apart)
+  e.g., `mach_12` → `mach_20`
+
+**Models fitted (48 total):**
+- 8 DIAMONDS dimensions × 3 coupling types × 2 constraint options
+- Coupling: single Mach→SP, single SP→Mach, full bidirectional
+- Constraints: uniform across all sessions vs. separate for sessions 1–3 / 4–6
+- Model selection: BIC (Bayesian Information Criterion)
+- Fit evaluation: CFI > .95, RMSEA < .06, SRMR < .08
+
+```{r, message=FALSE, warning=FALSE}
+library(lavaan)
+library(dplyr)
+library(tidyr)
+library(readxl)
+library(writexl)
+```
+
+---
+
+# Prepare data
+
+```{r}
+setwd("C:/Users/murie/OneDrive/Documents/Uni/Master/Masterarbeit/Analyse/Masterthesis") 
+
+dat <- readxl::read_excel("states_mach_cleaned.xlsx")
+
+# Keep only pre (0) and post (2) timepoints
+dat <- dat %>% filter(session_time %in% c(0, 2))
+
+# Rename for cleaner lavaan syntax
+dat <- dat %>%
+  rename(mach = SD4_mach_aggr_s_slf,
+         dut  = S8I_dut_s_slf,
+         int  = S8I_int_s_slf,
+         adv  = S8I_adv_s_slf,
+         mat  = S8I_mat_s_slf,
+         pos  = S8I_pos_s_slf,
+         neg  = S8I_neg_s_slf,
+         dec  = S8I_dec_s_slf,
+         soc  = S8I_soc_s_slf)
+
+# Pivot to wide format (one row per person)
+# Column names: mach_10, mach_12, mach_20, mach_22, ..., mach_60, mach_62
+data <- dat %>%
+  select(ID, session, session_time, groupID,
+         mach, dut, int, adv, mat, pos, neg, dec, soc) %>%
+  unite(session_combined, session, session_time, sep = "") %>%
+  pivot_wider(
+    names_from  = session_combined,
+    values_from = c(mach, dut, int, adv, mat, pos, neg, dec, soc),
+    names_sep   = "_"
+  ) %>%
+  ungroup()
+
+cat("Wide data dimensions:", nrow(data), "rows x", ncol(data), "cols\n")
+cat("Expected: 192 rows x", 2 + 9*12, "cols (ID + groupID + 9 vars x 12 timepoints)\n")
+
+# DIAMONDS abbreviation map (for loop)
+S8I_variables <- c(
+  dut = "dut",
+  int = "int",
+  adv = "adv",
+  mat = "mat",
+  pos = "pos",
+  neg = "neg",
+  dec = "dec",
+  soc = "soc"
+)
+```
+
+---
+
+# Base model strings
+
+The base models use `diam_state` as a placeholder for the DIAMONDS variable,
+which is substituted in the loop via `gsub()`.
+
+Timepoints in the model:
+- 10 = session 1 pre,  12 = session 1 post
+- 20 = session 2 pre,  22 = session 2 post
+- 30 = session 3 pre,  32 = session 3 post
+- 40 = session 4 pre,  42 = session 4 post
+- 50 = session 5 pre,  52 = session 5 post
+- 60 = session 6 pre,  62 = session 6 post
+
+Parameter labels:
+- n11 = autoregressive Mach (proximal)
+- n12 = cross-lag SP → Mach (proximal)
+- n13 = autoregressive Mach (distal)
+- n14 = cross-lag SP → Mach (distal)
+- n21 = cross-lag Mach → SP (proximal)
+- n22 = autoregressive SP (proximal)
+- n23 = cross-lag Mach → SP (distal)
+- n24 = autoregressive SP (distal)
+
+```{r}
+# ============================================================
+# FULL COUPLING — constraints UNIFORM across all sessions
+# ============================================================
+
+base_model_dc_fix <- '
+# Random intercepts (all loadings fixed to 1)
+RImach =~ 1*mach_10 + 1*mach_12 + 1*mach_20 + 1*mach_22 + 1*mach_30 + 1*mach_32 + 1*mach_40 + 1*mach_42 + 1*mach_50 + 1*mach_52 + 1*mach_60 + 1*mach_62
+RIs    =~ 1*diam_state_10 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_62
+RImach ~~ RImach
+RIs    ~~ RIs
+RImach ~~ RIs
+
+# Within-person latent variables
+lmach_10 =~ 1*mach_10
+lmach_12 =~ 1*mach_12
+lmach_20 =~ 1*mach_20
+lmach_22 =~ 1*mach_22
+lmach_30 =~ 1*mach_30
+lmach_32 =~ 1*mach_32
+lmach_40 =~ 1*mach_40
+lmach_42 =~ 1*mach_42
+lmach_50 =~ 1*mach_50
+lmach_52 =~ 1*mach_52
+lmach_60 =~ 1*mach_60
+lmach_62 =~ 1*mach_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_62 =~ 1*diam_state_62
+
+# Autoregressive and cross-lagged paths — proximal (within-session: pre -> post)
+lmach_12 ~ "n11"*lmach_10 + "n12"*ldiam_state_10
+lmach_22 ~ "n11"*lmach_20 + "n12"*ldiam_state_20
+lmach_32 ~ "n11"*lmach_30 + "n12"*ldiam_state_30
+lmach_42 ~ "n11"*lmach_40 + "n12"*ldiam_state_40
+lmach_52 ~ "n11"*lmach_50 + "n12"*ldiam_state_50
+lmach_62 ~ "n11"*lmach_60 + "n12"*ldiam_state_60
+ldiam_state_12 ~ "n21"*lmach_10 + "n22"*ldiam_state_10
+ldiam_state_22 ~ "n21"*lmach_20 + "n22"*ldiam_state_20
+ldiam_state_32 ~ "n21"*lmach_30 + "n22"*ldiam_state_30
+ldiam_state_42 ~ "n21"*lmach_40 + "n22"*ldiam_state_40
+ldiam_state_52 ~ "n21"*lmach_50 + "n22"*ldiam_state_50
+ldiam_state_62 ~ "n21"*lmach_60 + "n22"*ldiam_state_60
+
+# Autoregressive and cross-lagged paths — distal (between-session: post -> next pre)
+lmach_20 ~ "n13"*lmach_12 + "n14"*ldiam_state_12
+lmach_30 ~ "n13"*lmach_22 + "n14"*ldiam_state_22
+lmach_40 ~ "n13"*lmach_32 + "n14"*ldiam_state_32
+lmach_50 ~ "n13"*lmach_42 + "n14"*ldiam_state_42
+lmach_60 ~ "n13"*lmach_52 + "n14"*ldiam_state_52
+ldiam_state_20 ~ "n23"*lmach_12 + "n24"*ldiam_state_12
+ldiam_state_30 ~ "n23"*lmach_22 + "n24"*ldiam_state_22
+ldiam_state_40 ~ "n23"*lmach_32 + "n24"*ldiam_state_32
+ldiam_state_50 ~ "n23"*lmach_42 + "n24"*ldiam_state_42
+ldiam_state_60 ~ "n23"*lmach_52 + "n24"*ldiam_state_52
+
+# Initial variances (first timepoint)
+lmach_10 ~~ lmach_10
+ldiam_state_10 ~~ ldiam_state_10
+lmach_10 ~~ ldiam_state_10
+
+# Dynamic error variances (constrained equal within lag type)
+lmach_12 ~~ "res.M.prox"*lmach_12
+lmach_22 ~~ "res.M.prox"*lmach_22
+lmach_32 ~~ "res.M.prox"*lmach_32
+lmach_42 ~~ "res.M.prox"*lmach_42
+lmach_52 ~~ "res.M.prox"*lmach_52
+lmach_62 ~~ "res.M.prox"*lmach_62
+lmach_20 ~~ "res.M.dist"*lmach_20
+lmach_30 ~~ "res.M.dist"*lmach_30
+lmach_40 ~~ "res.M.dist"*lmach_40
+lmach_50 ~~ "res.M.dist"*lmach_50
+lmach_60 ~~ "res.M.dist"*lmach_60
+ldiam_state_12 ~~ "res.S.prox"*ldiam_state_12
+ldiam_state_22 ~~ "res.S.prox"*ldiam_state_22
+ldiam_state_32 ~~ "res.S.prox"*ldiam_state_32
+ldiam_state_42 ~~ "res.S.prox"*ldiam_state_42
+ldiam_state_52 ~~ "res.S.prox"*ldiam_state_52
+ldiam_state_62 ~~ "res.S.prox"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.dist"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.dist"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.dist"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.dist"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.dist"*ldiam_state_60
+
+# Dynamic error covariances (constrained equal within lag type)
+lmach_12 ~~ "cov.prox"*ldiam_state_12
+lmach_22 ~~ "cov.prox"*ldiam_state_22
+lmach_32 ~~ "cov.prox"*ldiam_state_32
+lmach_42 ~~ "cov.prox"*ldiam_state_42
+lmach_52 ~~ "cov.prox"*ldiam_state_52
+lmach_62 ~~ "cov.prox"*ldiam_state_62
+lmach_20 ~~ "cov.dist"*ldiam_state_20
+lmach_30 ~~ "cov.dist"*ldiam_state_30
+lmach_40 ~~ "cov.dist"*ldiam_state_40
+lmach_50 ~~ "cov.dist"*ldiam_state_50
+lmach_60 ~~ "cov.dist"*ldiam_state_60
+'
+
+# ============================================================
+# FULL COUPLING — constraints SPLIT (sessions 1-3 vs 4-6)
+# ============================================================
+
+base_model_dc_split <- '
+RImach =~ 1*mach_10 + 1*mach_12 + 1*mach_20 + 1*mach_22 + 1*mach_30 + 1*mach_32 + 1*mach_40 + 1*mach_42 + 1*mach_50 + 1*mach_52 + 1*mach_60 + 1*mach_62
+RIs    =~ 1*diam_state_10 + 1*diam_state_12 + 1*diam_state_20 + 1*diam_state_22 + 1*diam_state_30 + 1*diam_state_32 + 1*diam_state_40 + 1*diam_state_42 + 1*diam_state_50 + 1*diam_state_52 + 1*diam_state_60 + 1*diam_state_62
+RImach ~~ RImach
+RIs    ~~ RIs
+RImach ~~ RIs
+lmach_10 =~ 1*mach_10
+lmach_12 =~ 1*mach_12
+lmach_20 =~ 1*mach_20
+lmach_22 =~ 1*mach_22
+lmach_30 =~ 1*mach_30
+lmach_32 =~ 1*mach_32
+lmach_40 =~ 1*mach_40
+lmach_42 =~ 1*mach_42
+lmach_50 =~ 1*mach_50
+lmach_52 =~ 1*mach_52
+lmach_60 =~ 1*mach_60
+lmach_62 =~ 1*mach_62
+ldiam_state_10 =~ 1*diam_state_10
+ldiam_state_12 =~ 1*diam_state_12
+ldiam_state_20 =~ 1*diam_state_20
+ldiam_state_22 =~ 1*diam_state_22
+ldiam_state_30 =~ 1*diam_state_30
+ldiam_state_32 =~ 1*diam_state_32
+ldiam_state_40 =~ 1*diam_state_40
+ldiam_state_42 =~ 1*diam_state_42
+ldiam_state_50 =~ 1*diam_state_50
+ldiam_state_52 =~ 1*diam_state_52
+ldiam_state_60 =~ 1*diam_state_60
+ldiam_state_62 =~ 1*diam_state_62
+
+# Proximal paths — sessions 1-3 (a) vs sessions 4-6 (b)
+lmach_12 ~ "n11a"*lmach_10 + "n12a"*ldiam_state_10
+lmach_22 ~ "n11a"*lmach_20 + "n12a"*ldiam_state_20
+lmach_32 ~ "n11a"*lmach_30 + "n12a"*ldiam_state_30
+lmach_42 ~ "n11b"*lmach_40 + "n12b"*ldiam_state_40
+lmach_52 ~ "n11b"*lmach_50 + "n12b"*ldiam_state_50
+lmach_62 ~ "n11b"*lmach_60 + "n12b"*ldiam_state_60
+ldiam_state_12 ~ "n21a"*lmach_10 + "n22a"*ldiam_state_10
+ldiam_state_22 ~ "n21a"*lmach_20 + "n22a"*ldiam_state_20
+ldiam_state_32 ~ "n21a"*lmach_30 + "n22a"*ldiam_state_30
+ldiam_state_42 ~ "n21b"*lmach_40 + "n22b"*ldiam_state_40
+ldiam_state_52 ~ "n21b"*lmach_50 + "n22b"*ldiam_state_50
+ldiam_state_62 ~ "n21b"*lmach_60 + "n22b"*ldiam_state_60
+
+# Distal paths — split by session half
+lmach_20 ~ "n13a"*lmach_12 + "n14a"*ldiam_state_12
+lmach_30 ~ "n13a"*lmach_22 + "n14a"*ldiam_state_22
+lmach_40 ~ "n13a"*lmach_32 + "n14a"*ldiam_state_32
+lmach_50 ~ "n13b"*lmach_42 + "n14b"*ldiam_state_42
+lmach_60 ~ "n13b"*lmach_52 + "n14b"*ldiam_state_52
+ldiam_state_20 ~ "n23a"*lmach_12 + "n24a"*ldiam_state_12
+ldiam_state_30 ~ "n23a"*lmach_22 + "n24a"*ldiam_state_22
+ldiam_state_40 ~ "n23a"*lmach_32 + "n24a"*ldiam_state_32
+ldiam_state_50 ~ "n23b"*lmach_42 + "n24b"*ldiam_state_42
+ldiam_state_60 ~ "n23b"*lmach_52 + "n24b"*ldiam_state_52
+
+lmach_10 ~~ lmach_10
+ldiam_state_10 ~~ ldiam_state_10
+lmach_10 ~~ ldiam_state_10
+
+lmach_12 ~~ "res.M.prox"*lmach_12
+lmach_22 ~~ "res.M.prox"*lmach_22
+lmach_32 ~~ "res.M.prox"*lmach_32
+lmach_42 ~~ "res.M.prox"*lmach_42
+lmach_52 ~~ "res.M.prox"*lmach_52
+lmach_62 ~~ "res.M.prox"*lmach_62
+lmach_20 ~~ "res.M.dist"*lmach_20
+lmach_30 ~~ "res.M.dist"*lmach_30
+lmach_40 ~~ "res.M.dist"*lmach_40
+lmach_50 ~~ "res.M.dist"*lmach_50
+lmach_60 ~~ "res.M.dist"*lmach_60
+ldiam_state_12 ~~ "res.S.prox"*ldiam_state_12
+ldiam_state_22 ~~ "res.S.prox"*ldiam_state_22
+ldiam_state_32 ~~ "res.S.prox"*ldiam_state_32
+ldiam_state_42 ~~ "res.S.prox"*ldiam_state_42
+ldiam_state_52 ~~ "res.S.prox"*ldiam_state_52
+ldiam_state_62 ~~ "res.S.prox"*ldiam_state_62
+ldiam_state_20 ~~ "res.S.dist"*ldiam_state_20
+ldiam_state_30 ~~ "res.S.dist"*ldiam_state_30
+ldiam_state_40 ~~ "res.S.dist"*ldiam_state_40
+ldiam_state_50 ~~ "res.S.dist"*ldiam_state_50
+ldiam_state_60 ~~ "res.S.dist"*ldiam_state_60
+
+lmach_12 ~~ "cov.prox"*ldiam_state_12
+lmach_22 ~~ "cov.prox"*ldiam_state_22
+lmach_32 ~~ "cov.prox"*ldiam_state_32
+lmach_42 ~~ "cov.prox"*ldiam_state_42
+lmach_52 ~~ "cov.prox"*ldiam_state_52
+lmach_62 ~~ "cov.prox"*ldiam_state_62
+lmach_20 ~~ "cov.dist"*ldiam_state_20
+lmach_30 ~~ "cov.dist"*ldiam_state_30
+lmach_40 ~~ "cov.dist"*ldiam_state_40
+lmach_50 ~~ "cov.dist"*ldiam_state_50
+lmach_60 ~~ "cov.dist"*ldiam_state_60
+'
+```
+
+```{r}
+# ============================================================
+# Helper function: strip cross-lag lines from a base model
+# to create single-coupling variants
+# ============================================================
+
+make_single_coupling <- function(base_model, direction) {
+  lines <- strsplit(base_model, "\n")[[1]]
+  
+  if (direction == "mach_to_sp") {
+    # Remove only the SP->Mach cross-lag TERM, keep the rest of the line
+    lines <- gsub('\\s*\\+\\s*"n12[ab]?"\\*l[a-z]+_[0-9]+', '', lines)
+    lines <- gsub('\\s*\\+\\s*"n14[ab]?"\\*l[a-z]+_[0-9]+', '', lines)
+  } else {
+    # Remove only the Mach->SP cross-lag TERM, keep the rest of the line
+    lines <- gsub('"n21[ab]?"\\*lmach_[0-9]+\\s*\\+\\s*', '', lines)
+    lines <- gsub('"n23[ab]?"\\*lmach_[0-9]+\\s*\\+\\s*', '', lines)
+  }
+  paste(lines, collapse = "\n")
+}
+```
+
+---
+
+# Fit models
+
+```{r, warning=FALSE, message=FALSE}
+# Storage
+all_fits   <- list()
+all_results <- list()
+
+model_defs <- list(
+  dc_fix   = base_model_dc_fix,
+  dc_split = base_model_dc_split,
+  m2s_fix  = make_single_coupling(base_model_dc_fix,   "mach_to_sp"),
+  m2s_split= make_single_coupling(base_model_dc_split, "mach_to_sp"),
+  s2m_fix  = make_single_coupling(base_model_dc_fix,   "sp_to_mach"),
+  s2m_split= make_single_coupling(base_model_dc_split, "sp_to_mach")
+)
+
+for (diam_abbr in names(S8I_variables)) {
+  diam_var <- S8I_variables[[diam_abbr]]
+  
+  for (model_name in names(model_defs)) {
+    key <- paste0(diam_abbr, "_", model_name)
+    
+    # Substitute placeholder with actual DIAMONDS variable name
+    model_str <- gsub("diam_state", diam_var, model_defs[[model_name]])
+    
+    fit <- tryCatch(
+      lavaan::lavaan(
+        model_str,
+        data          = data,
+        missing       = "ML",
+        meanstructure = TRUE,
+        int.ov.free   = TRUE,
+        cluster       = "groupID"
+      ),
+      error = function(e) {
+        message("Failed: ", key, " — ", conditionMessage(e))
+        NULL
+      }
+    )
+    
+    all_fits[[key]] <- fit
+    
+    if (!is.null(fit)) {
+      fi <- lavaan::fitMeasures(fit, c("cfi", "rmsea", "srmr", "bic", "aic"))
+      all_results[[key]] <- data.frame(
+        diam      = diam_abbr,
+        model     = model_name,
+        CFI       = round(fi[["cfi"]],   3),
+        RMSEA     = round(fi[["rmsea"]], 3),
+        SRMR      = round(fi[["srmr"]],  3),
+        BIC       = round(fi[["bic"]],   1),
+        AIC       = round(fi[["aic"]],   1),
+        converged = lavaan::lavInspect(fit, "converged")
+      )
+    }
+  }
+}
+
+fit_table <- bind_rows(all_results, .id = "model_key") %>%
+  mutate(across(c(CFI, RMSEA, SRMR, BIC, AIC), as.numeric)) %>%
+  mutate(acceptable_fit = CFI > .95 & RMSEA < .06 & SRMR < .08)
+
+cat("Models fitted:", nrow(fit_table), "of 48\n")
+cat("Models with acceptable fit:", sum(fit_table$acceptable_fit, na.rm = TRUE), "\n")
+print(fit_table %>% select(model_key, CFI, RMSEA, SRMR, BIC, acceptable_fit))
+```
+
+---
+
+# Model selection
+
+Select the best-fitting model per DIAMONDS dimension using BIC,
+restricted to models with acceptable fit indices (Bauditz et al., 2025).
+
+```{r}
+# Select best model per DIAMONDS by BIC regardless of fit
+best_models <- fit_table %>%
+  group_by(diam) %>%
+  slice_min(BIC, n = 1) %>%
+  ungroup()
+
+print(best_models %>% 
+        select(diam, model, CFI, RMSEA, SRMR, BIC))
+```
+
+---
+
+# Results for best-fitting models
+
+```{r}
+# Extract cross-lagged parameters from best-fitting models
+results_summary <- list()
+
+for (i in seq_len(nrow(best_models))) {
+  key  <- best_models$model_key[i]
+  fit  <- all_fits[[key]]
+  
+  if (!is.null(fit)) {
+    params <- lavaan::parameterEstimates(fit, standardized = TRUE) %>%
+      filter(op == "~") %>%
+      select(lhs, rhs, est, se, z, pvalue, std.all) %>%
+      mutate(diam  = best_models$diam[i],
+             model = best_models$model[i])
+    results_summary[[key]] <- params
+  }
+}
+
+results_all <- bind_rows(results_summary)
+
+cross_lags <- results_all %>%
+  filter(
+    # SP -> Mach: lhs is Mach, rhs is a DIAMONDS variable
+    (grepl("lmach", lhs) & !grepl("lmach", rhs)) |
+    # Mach -> SP: lhs is DIAMONDS, rhs is Mach  
+    (!grepl("lmach", lhs) & grepl("lmach", rhs))
+  ) %>%
+  # Keep only unique parameter rows (they repeat across timepoints due to constraints)
+  distinct(diam, model, lhs, rhs, est, se, pvalue, std.all) %>%
+  # Label the direction
+  mutate(direction = ifelse(grepl("lmach", lhs), "SP -> Mach", "Mach -> SP")) %>%
+  # Label lag type
+  mutate(lag_type = case_when(
+    grepl("_10$|_20$|_30$|_40$|_50$|_60$", rhs) ~ "distal",
+    TRUE ~ "proximal"
+  )) %>%
+  select(diam, model, direction, lag_type, est, se, pvalue, std.all) %>%
+  arrange(diam, direction, lag_type)
+
+print(as.data.frame(cross_lags))
+
+# Clean summary — one row per unique parameter
+cross_lags_clean <- results_all %>%
+  filter(
+    (grepl("lmach", lhs) & !grepl("lmach", rhs)) |
+    (!grepl("lmach", lhs) & grepl("lmach", rhs))
+  ) %>%
+  mutate(
+    direction = ifelse(grepl("lmach", lhs), "SP -> Mach", "Mach -> SP"),
+    lag_type  = ifelse(grepl("_10$|_20$|_30$|_40$|_50$|_60$", rhs),
+                       "distal", "proximal")
+  ) %>%
+  group_by(diam, model, direction, lag_type) %>%
+  summarize(
+    est     = first(est),
+    se      = first(se),
+    pvalue  = first(pvalue),
+    std.all = mean(std.all),   # average across timepoints
+    .groups = "drop"
+  ) %>%
+  mutate(sig = case_when(
+    pvalue < .001 ~ "***",
+    pvalue < .01  ~ "**",
+    pvalue < .05  ~ "*",
+    pvalue < .10  ~ "†",
+    TRUE          ~ ""
+  )) %>%
+  arrange(diam, direction, lag_type)
+
+print(as.data.frame(cross_lags_clean))
+```
+
+
+```{r}
+# Autoregressive parameters: lhs and rhs from same construct
+auto_regs <- results_all %>%
+  filter(
+    # Mach predicting Mach
+    (grepl("lmach", lhs) & grepl("lmach", rhs)) |
+    # SP predicting same SP
+    (!grepl("lmach", lhs) & !grepl("lmach", rhs) & 
+     sub("_[0-9]+$", "", lhs) == sub("_[0-9]+$", "", rhs))
+  ) %>%
+  mutate(
+    construct = ifelse(grepl("lmach", lhs), "Mach", diam),
+    lag_type  = ifelse(grepl("_10$|_20$|_30$|_40$|_50$|_60$", rhs),
+                       "distal", "proximal")
+  ) %>%
+  group_by(diam, construct, lag_type) %>%
+  summarize(
+    est     = first(est),
+    se      = first(se),
+    pvalue  = first(pvalue),
+    std.all = mean(std.all),
+    .groups = "drop"
+  ) %>%
+  mutate(sig = case_when(
+    pvalue < .001 ~ "***",
+    pvalue < .01  ~ "**",
+    pvalue < .05  ~ "*",
+    pvalue < .10  ~ "†",
+    TRUE          ~ ""
+  )) %>%
+  arrange(construct, lag_type)
+
+print(as.data.frame(auto_regs))
+```
+
+
+```{r}
+# Get DIAMONDS autoregressive paths from all best models
+diam_auto <- results_all %>%
+  filter(!grepl("lmach", lhs) & !grepl("lmach", rhs)) %>%
+  mutate(lag_type = ifelse(
+    grepl("_10$|_20$|_30$|_40$|_50$|_60$", rhs), "distal", "proximal"
+  )) %>%
+  group_by(diam, lag_type) %>%
+  summarize(
+    est     = first(est),
+    se      = first(se),
+    pvalue  = first(pvalue),
+    std.all = mean(std.all),
+    .groups = "drop"
+  ) %>%
+  mutate(sig = case_when(
+    pvalue < .001 ~ "***",
+    pvalue < .01  ~ "**",
+    pvalue < .05  ~ "*",
+    pvalue < .10  ~ "†",
+    TRUE          ~ ""
+  )) %>%
+  arrange(diam, lag_type)
+
+print(as.data.frame(diam_auto))
+```
+
+
+```{r}
+
+# 1. Mach autoregressions (same across all models)
+mach_ar <- auto_regs %>%
+  filter(construct == "Mach") %>%
+  group_by(lag_type) %>%
+  summarize(est = mean(std.all), pvalue = mean(pvalue), .groups = "drop")
+
+# 2. DIAMONDS autoregressions
+diam_ar_clean <- diam_auto %>%
+  select(diam, lag_type, std.all, pvalue) %>%
+  pivot_wider(names_from = lag_type, 
+              values_from = c(std.all, pvalue),
+              names_sep = "_")
+
+# 3. Cross-lags
+cross_wide <- cross_lags_clean %>%
+  mutate(col = paste0(direction, "_", lag_type)) %>%
+  select(diam, col, std.all, pvalue, sig) %>%
+  pivot_wider(names_from = col,
+              values_from = c(std.all, pvalue, sig),
+              names_sep = ".")
+
+print(as.data.frame(cross_wide))
+```
+
+---

@@ -1,0 +1,1440 @@
+---
+title: "MLMs"
+output:
+  html_document:
+    code_folding: hide
+    number_sections: yes
+    toc: yes
+    toc_float: 
+      collapsed: false 
+editor_options: 
+  chunk_output_type: console
+---
+
+
+# Load packages
+```{r}
+library(psych)
+library(lme4)
+library(lmerTest)
+library(tidyr)
+library(sjPlot)
+library(interactions)
+library(purrr)
+library(Hmisc)
+library(MuMIn) 
+library(dplyr)
+library(stats)
+library(tibble)
+library(ggplot2)
+library(patchwork)
+
+```
+
+# Read in Data
+```{r}
+setwd("path")
+dat <- readxl::read_excel("narc_all_centered.xlsx")
+
+data_r <- readxl::read_excel("narc_all_centered.xlsx") 
+data <- readxl::read_excel("narc_all_centered.xlsx") %>% mutate(groupID = factor(groupID)) 
+dat_i <- readxl::read_excel("states_cleaned_info.xlsx") %>% mutate("gender" = ifelse(ID %in% c("D60N03K", "H21A09E"), "2", gender)) %>% select(ID, session, session_time, groupID, gender) 
+data_s <- inner_join(data_r, dat_i, by = c("ID", "session", "session_time", "groupID")) %>% mutate(groupID = factor(groupID)) %>% filter(gender %in% c("0", "1")) #%>%  mutate(gender = factor(gender)) 
+```
+
+
+# 1. Null Model
+This model contains narcissism states as criterion and the person as nesting variable at Level 2.  In this model we will compute Intraclass correlations (ICCs), to examine the narcissism state fluctuations for each narcissism facet. To compute the ICCs the variables do not need to be centered yet.
+
+## Get ICC's
+### Narcissism States
+
+- Agentic extraversion = NGS + FFNISF (extra items) + NARQ admiration + PNI grandiose items
+- Self-centered antagonism = FFNISF (antag items) + NARQ rivalry 
+- Narcissistic neuroticism = NVS + FFNISF (neuro items) + PNI vulnerable items
+
+```{r}
+states_list <- list(
+  "antag" = dat$antag_agg,
+  "extra" = dat$extra_agg,
+  "neuro" = dat$neuro_agg)
+
+# get CIs around ICCs
+get_model_and_ICC <- function(variables){
+  empty.model <- lmer(variables ~ 1 + (1|ID), data = dat, REML = FALSE, control = lmerControl(optimizer = "bobyqa")) #for the ICCs I only nested the variables in the ID (not the ID and the group)
+  icc <- get_ICC(empty.model)
+  return(list(icc, empty.model))
+}
+
+get_ICC <- function(lmer_model){
+  variances <- as.data.frame(summary(lmer_model)$varcor)
+  variances$vcov[1] / (variances$vcov[1] + variances$vcov[2])
+}
+
+all_ICC_and_mods <- lapply(states_list, FUN = get_model_and_ICC)  # get models and ICCs into lists 
+
+boot_ICCS <- purrr::map(sapply(all_ICC_and_mods, "[[", 2), ~bootMer(., get_ICC, nsim = 1000))  # get the bootstrap distributions
+all_CIS <- purrr::map(lapply(boot_ICCS, "[[", 2), ~quantile(., c(0.025, 0.975)))  # get the quantiles
+
+
+all_ICC_and_mods$antag
+all_ICC_and_mods$extra
+all_ICC_and_mods$neuro
+```
+
+### Per questionnaire
+These are the ICCs for the individual questionnaires. We could additionally make those for the individual items.
+
+```{r}
+# list of variables for ICC calculation (only means)
+
+states_list_q <- list(
+  "FFNI_antag" = dat$FFNI_antag_mean,
+  "FFNI_extra" = dat$FFNI_extra_mean,
+  "FFNI_neuro" = dat$FFNI_neuro_mean,
+  "PNI_vulnerable" = dat$PNI_vulnerable_mean,
+  "PNI_grandiose" = dat$PNI_grandiose_mean,
+  "NARQ_admiration" = dat$NARQ_admiration_mean,
+  "NARQ_rivalry" = dat$NARQ_rivalry_mean,
+  "NGS_grandiose" = dat$NGS_grandiose_mean,
+  "NVS_vulnerable" = dat$NVS_vulnerable_mean)
+
+all_ICC_and_mods_q <- lapply(states_list_q, FUN = get_model_and_ICC)  # get models and ICCs into lists 
+
+boot_ICCS_q <- purrr::map(sapply(all_ICC_and_mods_q, "[[", 2), ~bootMer(., get_ICC, nsim = 1000))  # get the bootstrap distributions
+all_CIS_q <- purrr::map(lapply(boot_ICCS_q, "[[", 2), ~quantile(., c(0.025, 0.975)))  # get the quantiles
+    
+```
+
+### DIAMONDS
+
+We estimate Null Models for the situation perceptions, to examine their variability. 
+The DIAMONDS include duty, negativity, sociality, positivity, mating, intellect, adversity and deception. 
+
+```{r}
+#names(dat)
+diamonds_list <- list(
+  "duty"= dat$S8I_dut_s_slf,
+  "neg" = dat$S8I_neg_s_slf,
+  "pos" = dat$S8I_pos_s_slf,
+  "mat" = dat$S8I_mat_s_slf,
+  "int" = dat$S8I_int_s_slf,
+  "adv" = dat$S8I_adv_s_slf,
+  "dec" = dat$S8I_dec_s_slf,
+  "soc" = dat$S8I_soc_s_slf)
+
+all_ICC_and_mods_diamonds <- lapply(diamonds_list, FUN = get_model_and_ICC)  # get models and ICCs into lists 
+
+boot_ICCS_diamonds <- purrr::map(sapply(all_ICC_and_mods_diamonds, "[[", 2), ~bootMer(., get_ICC, nsim = 1000))  # get the bootstrap distributions
+all_CIS_diamonds <- purrr::map(lapply(boot_ICCS_diamonds, "[[", 2), ~quantile(., c(0.025, 0.975)))  # get the quantiles
+```
+
+
+# 2. MLM models
+
+### List Diamonds
+```{r}
+my_diamonds_WPC <- list(d = data$S8I_dut_s_slf_wpc,
+                        i = data$S8I_int_s_slf_wpc, 
+                        a = data$S8I_adv_s_slf_wpc,
+                        m = data$S8I_mat_s_slf_wpc, 
+                        o = data$S8I_pos_s_slf_wpc,
+                        n = data$S8I_neg_s_slf_wpc, 
+                        de= data$S8I_dec_s_slf_wpc,
+                        s = data$S8I_soc_s_slf_wpc)
+
+my_diamonds_wmp_GMC <- list(d = data$S8I_dut_s_slf_wpm_gmc,
+                            i = data$S8I_int_s_slf_wpm_gmc, 
+                            a = data$S8I_adv_s_slf_wpm_gmc,
+                            m = data$S8I_mat_s_slf_wpm_gmc, 
+                            o = data$S8I_pos_s_slf_wpm_gmc,
+                            n = data$S8I_neg_s_slf_wpm_gmc, 
+                            de= data$S8I_dec_s_slf_wpm_gmc,
+                            s = data$S8I_soc_s_slf_wpm_gmc)
+
+my.labels <- c("D", "I","A","M","O","N","De","S")
+
+names(data)
+
+#diam.cor <- as.data.frame(my_diamonds_wmp_GMC)
+#cor.plot(diam.cor)
+```
+
+
+
+### Functions
+
+```{r}
+get_fixed_effects_basic_wo_dia <- function(narc_state, narc_trait, data, ci=TRUE){
+  my_model <- lmerTest::lmer(narc_state ~ 1 + 
+                               narc_trait + 
+                               # diam_state + 
+                               # diam_trait +  
+                                (1  |groupID / ID) , data, REML = F, control=lmerControl(optimizer="bobyqa")) #/session
+  my_coef  <- data.frame(summary(my_model)[["coefficients"]])
+  if(ci==FALSE){
+    return(list(my_coef, my_model)) # returns coefficients but no CIs, and the model 
+  } else {
+    # gets also the CIs 
+    my_ci    <- data.frame(confint(my_model, method = "boot", level = .9))
+    coefs    <- cbind(my_coef, my_ci[rownames(my_coef),]) # only selects the fixed effects
+    return(list(coefs, my_model)) 
+  }
+}
+
+# basic model with fixed DIAM 
+get_fixed_effects_basic_w_dia_f <- function(narc_state, narc_trait, diam_state, diam_trait, data, ci=TRUE){
+  my_model <- lmerTest::lmer(narc_state ~ 1 + 
+                               narc_trait + 
+                               diam_state + 
+                               diam_trait +  
+                               (1  |groupID / ID), data, REML = F, control=lmerControl(optimizer="bobyqa")) #/session
+  my_coef  <- data.frame(summary(my_model)[["coefficients"]])
+  if(ci==FALSE){
+    return(list(my_coef, my_model)) # returns coefficients but no CIs, and the model 
+  } else {
+    # gets also the CIs 
+    my_ci    <- data.frame(confint(my_model, method = "boot", level = .9))
+    coefs    <- cbind(my_coef, my_ci[rownames(my_coef),]) # only selects the fixed effects
+    return(list(coefs, my_model)) 
+  }
+}
+
+# random model 
+get_fixed_effects_basic_w_dia_f_r <- function(narc_state, narc_trait, diam_state, diam_trait, data, ci=TRUE){
+  my_model <- lmerTest::lmer(narc_state ~ 1 + 
+                               narc_trait + 
+                               diam_state + 
+                               diam_trait +  
+                                (1 + diam_state |groupID / ID) , data, REML = F, control=lmerControl(optimizer="bobyqa")) #/ session
+  my_coef  <- data.frame(summary(my_model)[["coefficients"]])
+  if(ci==FALSE){
+    return(list(my_coef, my_model)) # returns coefficients but no CIs, and the model 
+  } else {
+    # gets also the CIs 
+    my_ci    <- data.frame(confint(my_model, method = "boot", level = .9))
+    coefs    <- cbind(my_coef, my_ci[rownames(my_coef),]) # only selects the fixed effects
+    return(list(coefs, my_model)) 
+  }
+  
+}
+
+# random model with happiness 
+get_fixed_effects_basic_w_dia_f_r_hap <- function(narc_state, narc_trait, diam_state, diam_trait, happiness_state, happiness_trait, data, ci=TRUE){
+  my_model <- lmerTest::lmer(narc_state ~ 1 + 
+                               narc_trait + 
+                               diam_state + 
+                               diam_trait +  
+                               happiness_state +
+                               happiness_trait +
+                                (1 + diam_state + happiness_state |groupID / ID) , data, REML = F, control=lmerControl(optimizer="bobyqa")) #/ session
+  my_coef  <- data.frame(summary(my_model)[["coefficients"]])
+  if(ci==FALSE){
+    return(list(my_coef, my_model)) # returns coefficients but no CIs, and the model 
+  } else {
+    # gets also the CIs 
+    my_ci    <- data.frame(confint(my_model, method = "boot", level = .9))
+    coefs    <- cbind(my_coef, my_ci[rownames(my_coef),]) # only selects the fixed effects
+    return(list(coefs, my_model)) 
+  }
+  
+}
+
+```
+
+
+### Apply functions
+
+```{r}
+make_coef_table <- function(list_fixed_coefs){
+names_per_dia <- rownames(list_fixed_coefs[[1]])
+basic_coefs_table <- plyr::ldply(list_fixed_coefs, data.frame) # change list of dfs into one df
+rownames(basic_coefs_table) <- paste(rep(names_per_dia, length(list_fixed_coefs)), basic_coefs_table$.id, sep = "_" )
+basic_coefs_table[,-1] <- round(basic_coefs_table[,-1],3)
+basic_coefs_table
+}
+
+call_models_narc <- function(narc_state, narc_trait, get_ci){
+  # empty model
+ # without diamonds (i.e, only with narc trait)
+  models_narc_trait <- (purrr::map2(my_diamonds_WPC, my_diamonds_wmp_GMC,
+                                   ~get_fixed_effects_basic_wo_dia(
+                                     narc_state, 
+                                     narc_trait, 
+                                     data, ci = get_ci))) 
+  
+  
+  # with fixed diamonds, no random 
+  models_basic_dia_fix <- (purrr::map2(my_diamonds_WPC, my_diamonds_wmp_GMC,
+                                       ~get_fixed_effects_basic_w_dia_f(
+                                         narc_state, 
+                                         narc_trait, 
+                                         .x, 
+                                         .y, 
+                                         data, ci = get_ci))) 
+  
+  # with fixed diamonds and random 
+  models_random <- (purrr::map2(my_diamonds_WPC, my_diamonds_wmp_GMC,
+                                       ~get_fixed_effects_basic_w_dia_f_r(
+                                         narc_state, 
+                                         narc_trait, 
+                                         .x, 
+                                         .y, 
+                                         data, ci = get_ci))) 
+  # with happiness for control 
+  models_random_hap <- (purrr::map2(my_diamonds_WPC, my_diamonds_wmp_GMC, #this can probably be deleted for the OSF
+                                       ~get_fixed_effects_basic_w_dia_f_r_hap(
+                                       narc_state, 
+                                       narc_trait, 
+                                        .x, 
+                                        .y, 
+                                        data$EP_hap_1_s_slf_wpc,
+                                        data$EP_hap_1_s_slf_wpm_gmc,
+                                        data = data, ci = get_ci))) 
+ 
+  # extract the models  
+  mods_narc_trait      <- sapply(models_narc_trait, "[[", 2)
+  mods_basic_dia_fix  <- sapply(models_basic_dia_fix, "[[", 2)
+  mods_random         <- sapply(models_random, "[[", 2)
+  mods_random_hap     <- sapply(models_random_hap, "[[", 2)
+  
+  # get the fixed coefficients 
+  coefs_random     <-   sapply(models_random, "[", 1)
+  table_coef_random    <- (make_coef_table(coefs_random)) # gets the results
+  coefs_random_hap     <-   sapply(models_random_hap, "[", 1)
+  table_coef_random_hap    <- (make_coef_table(coefs_random_hap)) # gets the results
+  
+  # get information criteria of the three models 
+  info_t <- purrr::map(mods_narc_trait,    ~summary(.)$AICtab)
+  info_f <- purrr::map(mods_basic_dia_fix,~summary(.)$AICtab)
+  info_r <- purrr::map(mods_random,        ~summary(.)$AICtab)
+  info_r_h <- purrr::map(mods_random_hap,  ~summary(.)$AICtab)
+  info_all <- rbind( data.frame(info_t), data.frame(info_r), data.frame(info_r), data.frame(info_r_h))
+  rowlabels <- rep(c( "narc_trait_", "dia_fix_", "dia_random_", "dia_random_hap_"), each= 4)
+  rownames(info_all) <- paste0(rowlabels, rownames(info_all))
+  
+  return(list("coefs_random"         = table_coef_random, 
+              "coefs_random_hap"    = table_coef_random_hap,
+              "mods_narc_trait"      = mods_narc_trait,
+              "mods_narc_fix"        = mods_basic_dia_fix,
+              "mods_random"          = mods_random,
+              "mods_random_hap"      =  mods_random_hap,
+              "info_t"               = info_t,
+              "info_f"               = info_f,
+              "info_r"               = info_r,
+              "info_r_h"             = info_r_h,
+              "fit_info"             = info_all))
+}
+```
+
+### Fit model
+```{r}
+mods_e <- call_models_narc(data$extra_agg, data$extra_mean_total_t_gmc, get_ci = FALSE)
+mods_a <- call_models_narc(data$antag_agg, data$antag_mean_total_t_gmc, get_ci = FALSE)
+mods_n <- call_models_narc(data$neuro_agg, data$neuro_mean_total_t_gmc, get_ci = FALSE)
+```
+
+# model summary
+```{r}
+summary(mods_e$mods_random$d)
+summary(mods_e$mods_random$i)
+summary(mods_e$mods_random$a)
+summary(mods_e$mods_random$m)
+summary(mods_e$mods_random$o)
+summary(mods_e$mods_random$n)
+summary(mods_e$mods_random$de)
+summary(mods_e$mods_narc_fix$s) #AIC this fits best
+
+summary(mods_a$mods_random$d)
+summary(mods_a$mods_random$i)
+summary(mods_a$mods_random$a)
+summary(mods_a$mods_random$m)
+summary(mods_a$mods_random$o)
+summary(mods_a$mods_random$n)
+summary(mods_a$mods_random$de)
+summary(mods_a$mods_narc_fix$s) #AIC this fits best
+
+summary(mods_n$mods_random$d)
+summary(mods_n$mods_random$i) 
+summary(mods_n$mods_random$a)
+summary(mods_n$mods_random$m)
+summary(mods_n$mods_random$o) 
+summary(mods_n$mods_random$n)
+summary(mods_n$mods_random$de)
+summary(mods_n$mods_random$s) 
+```
+
+# with happiness
+```{r}
+summary(mods_e$mods_random_hap$d)
+summary(mods_e$mods_random_hap$i)
+summary(mods_e$mods_random_hap$a)
+summary(mods_e$mods_random_hap$m)
+summary(mods_e$mods_random_hap$o)
+summary(mods_e$mods_random_hap$n)
+summary(mods_e$mods_random_hap$de)
+summary(mods_e$mods_random_hap$s)
+
+summary(mods_a$mods_random_hap$d)
+summary(mods_a$mods_random_hap$i)
+summary(mods_a$mods_random_hap$a)
+summary(mods_a$mods_random_hap$m)
+summary(mods_a$mods_random_hap$o)
+summary(mods_a$mods_random_hap$n)
+summary(mods_a$mods_random_hap$de)
+summary(mods_a$mods_random_hap$s) #nicht sign.
+
+summary(mods_n$mods_random_hap$d)
+summary(mods_n$mods_random_hap$i) #nicht sign.
+summary(mods_n$mods_random_hap$a)
+summary(mods_n$mods_random_hap$m)
+summary(mods_n$mods_random_hap$o) #wahr. nach correction nichtmehr sign.
+summary(mods_n$mods_random_hap$n)
+summary(mods_n$mods_random_hap$de)
+summary(mods_n$mods_random_hap$s) #nicht sign.
+```
+
+# 3. Addtional MLM models
+
+## 3.1 Control for Gender
+
+### List Diamonds
+```{r}
+
+my_diamonds_WPC_s <- list(d = data_s$S8I_dut_s_slf_wpc,
+                        i = data_s$S8I_int_s_slf_wpc, 
+                        a = data_s$S8I_adv_s_slf_wpc,
+                        m = data_s$S8I_mat_s_slf_wpc, 
+                        o = data_s$S8I_pos_s_slf_wpc,
+                        n = data_s$S8I_neg_s_slf_wpc, 
+                        de= data_s$S8I_dec_s_slf_wpc,
+                        s = data_s$S8I_soc_s_slf_wpc)
+
+my_diamonds_wmp_GMC_s <- list(d = data_s$S8I_dut_s_slf_wpm_gmc,
+                            i = data_s$S8I_int_s_slf_wpm_gmc, 
+                            a = data_s$S8I_adv_s_slf_wpm_gmc,
+                            m = data_s$S8I_mat_s_slf_wpm_gmc, 
+                            o = data_s$S8I_pos_s_slf_wpm_gmc,
+                            n = data_s$S8I_neg_s_slf_wpm_gmc, 
+                            de= data_s$S8I_dec_s_slf_wpm_gmc,
+                            s = data_s$S8I_soc_s_slf_wpm_gmc)
+
+my.labels <- c("D", "I","A","M","O","N","De","S", "T")
+```
+
+
+### Functions
+
+```{r}
+# random model with sex level 2 predictor
+get_fixed_effects_basic_w_dia_f_r_sex <- function(narc_state, narc_trait, diam_state, diam_trait, gender, data, ci=TRUE){
+  my_model <- lmerTest::lmer(narc_state ~ 1 + 
+                               narc_trait + 
+                               diam_state + 
+                               diam_trait +  
+                               gender +
+                                (1 + diam_state |groupID / ID) , data, REML = F, control=lmerControl(optimizer="bobyqa")) #/ session
+  my_coef  <- data.frame(summary(my_model)[["coefficients"]])
+  if(ci==FALSE){
+    return(list(my_coef, my_model)) # returns coefficients but no CIs, and the model 
+  } else {
+    # gets also the CIs 
+    my_ci    <- data.frame(confint(my_model, method = "boot", level = .9))
+    coefs    <- cbind(my_coef, my_ci[rownames(my_coef),]) # only selects the fixed effects
+    return(list(coefs, my_model)) 
+  }
+  
+}
+
+get_fixed_effects_basic_w_dia_f_r_sex_i <- function(narc_state, narc_trait, diam_state, diam_trait, gender, data, ci=TRUE){
+  my_model <- lmerTest::lmer(narc_state ~ 1 + 
+                               gender *
+                               diam_state +
+                               narc_trait + 
+                               diam_trait +  
+                                (1 + diam_state |groupID / ID) , data, REML = F, control=lmerControl(optimizer="bobyqa")) #/ session
+  my_coef  <- data.frame(summary(my_model)[["coefficients"]])
+  if(ci==FALSE){
+    return(list(my_coef, my_model)) # returns coefficients but no CIs, and the model 
+  } else {
+    # gets also the CIs 
+    my_ci    <- data.frame(confint(my_model, method = "boot", level = .9))
+    coefs    <- cbind(my_coef, my_ci[rownames(my_coef),]) # only selects the fixed effects
+    return(list(coefs, my_model)) 
+  }
+  
+}
+```
+
+### Apply functions
+
+```{r}
+call_models_narc_sex <- function(narc_state, narc_trait, get_ci){
+
+ #gender as level 2 predictor
+  models_random_sex <- (purrr::map2(my_diamonds_WPC_s, my_diamonds_wmp_GMC_s,
+                                       ~get_fixed_effects_basic_w_dia_f_r_sex(
+                                         narc_state, 
+                                         narc_trait, 
+                                         .x, 
+                                         .y, 
+                                         data$gender,
+                                         data = data_s, ci = get_ci))) 
+  #gender as interaction
+  models_random_sex_i <- (purrr::map2(my_diamonds_WPC_s, my_diamonds_wmp_GMC_s,
+                                       ~get_fixed_effects_basic_w_dia_f_r_sex_i(
+                                      narc_state, 
+                                       narc_trait, 
+                                        .x, 
+                                        .y, 
+                                        data$gender,
+                                        data = data_s, ci = get_ci))) 
+ 
+  # extract the models  
+  mods_random_sex     <- sapply(models_random_sex, "[[", 2)
+  mods_random_sex_i     <- sapply(models_random_sex_i, "[[", 2)
+  
+  # get the fixed coefficients 
+  coefs_random     <-   sapply(models_random_sex_i, "[", 1)
+  table_coef_random    <- (make_coef_table(coefs_random)) # gets the results
+  
+  # get information criteria of the three models 
+  info_r_s <- purrr::map(mods_random_sex,   ~summary(.)$AICtab)
+  info_r_s_i <- purrr::map(mods_random_sex_i,   ~summary(.)$AICtab)
+  info_all <- rbind( data.frame(info_r_s), data.frame(info_r_s_i))
+  rowlabels <- rep(c( "sex_", "sex_i"), each= 2)
+  rownames(info_all) <- paste0(rowlabels, rownames(info_all))
+  
+  return(list("coefs_random"         = table_coef_random, 
+              "mods_random_sex"      = mods_random_sex,
+              "mods_random_sex_i"    = mods_random_sex_i,
+              "fit_info"             = info_all))
+}
+```
+
+### Fit model with gender
+
+```{r}
+
+mods_e_s <- call_models_narc_sex(data_s$extra_agg, data_s$extra_mean_total_t_gmc, get_ci = FALSE)
+mods_a_s <- call_models_narc_sex(data_s$antag_agg, data_s$antag_mean_total_t_gmc, get_ci = FALSE)
+mods_n_s <- call_models_narc_sex(data_s$neuro_agg, data_s$neuro_mean_total_t_gmc, get_ci = FALSE)
+
+#without interaction
+summary(mods_e_s$mods_random_sex$d)
+summary(mods_e_s$mods_random_sex$i)
+summary(mods_e_s$mods_random_sex$a)
+summary(mods_e_s$mods_random_sex$m)
+summary(mods_e_s$mods_random_sex$o)
+summary(mods_e_s$mods_random_sex$n)
+summary(mods_e_s$mods_random_sex$d)
+summary(mods_e_s$mods_random_sex$s)
+
+summary(mods_a_s$mods_random_sex$d)
+summary(mods_a_s$mods_random_sex$i)
+summary(mods_a_s$mods_random_sex$a)
+summary(mods_a_s$mods_random_sex$m)
+summary(mods_a_s$mods_random_sex$o)
+summary(mods_a_s$mods_random_sex$n)
+summary(mods_a_s$mods_random_sex$d)
+summary(mods_a_s$mods_random_sex$s)
+
+summary(mods_n_s$mods_random_sex$d)
+summary(mods_n_s$mods_random_sex$i)
+summary(mods_n_s$mods_random_sex$a)
+summary(mods_n_s$mods_random_sex$m)
+summary(mods_n_s$mods_random_sex$o)
+summary(mods_n_s$mods_random_sex$n)
+summary(mods_n_s$mods_random_sex$d)
+summary(mods_n_s$mods_random_sex$s)
+
+#without interaction
+summary(mods_e_s$mods_random_sex_i$d)
+summary(mods_e_s$mods_random_sex_i$i)
+summary(mods_e_s$mods_random_sex_i$a)
+summary(mods_e_s$mods_random_sex_i$m)
+summary(mods_e_s$mods_random_sex_i$o)
+summary(mods_e_s$mods_random_sex_i$n)
+summary(mods_e_s$mods_random_sex_i$d)
+summary(mods_e_s$mods_random_sex_i$s)
+
+summary(mods_a_s$mods_random_sex_i$d)
+summary(mods_a_s$mods_random_sex_i$i)
+summary(mods_a_s$mods_random_sex_i$a)
+summary(mods_a_s$mods_random_sex_i$m)
+summary(mods_a_s$mods_random_sex_i$o)
+summary(mods_a_s$mods_random_sex_i$n)
+summary(mods_a_s$mods_random_sex_i$d)
+summary(mods_a_s$mods_random_sex_i$s)
+
+summary(mods_n_s$mods_random_sex_i$d)
+summary(mods_n_s$mods_random_sex_i$i)
+summary(mods_n_s$mods_random_sex_i$a)
+summary(mods_n_s$mods_random_sex_i$m)
+summary(mods_n_s$mods_random_sex_i$o)
+summary(mods_n_s$mods_random_sex_i$n)
+summary(mods_n_s$mods_random_sex_i$d)
+summary(mods_n_s$mods_random_sex_i$s)
+```
+
+
+## 3.2 Control for Other Situation Perceptions
+
+```{r}
+
+#mlm for all the antagonism X situation perceptions that were significant in the intial MLM models
+
+#extra
+model_e_DIAM_control <- lmerTest::lmer(extra_agg ~ 1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc + extra_mean_total_t_gmc + S8I_dut_s_slf_wpm_gmc  + S8I_int_s_slf_wpm_gmc + S8I_adv_s_slf_wpm_gmc + S8I_mat_s_slf_wpm_gmc+ S8I_pos_s_slf_wpm_gmc + S8I_neg_s_slf_wpm_gmc + S8I_dec_s_slf_wpm_gmc + S8I_soc_s_slf_wpm_gmc + (1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc |groupID / ID) , data, REML = F, control=lmerControl(optimizer="bobyqa")) 
+#control = lmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 1000)))
+summary_rounded_e_all <- round(summary(model_e_DIAM_control)$coefficients, 3)
+print(summary_rounded_e_all)
+
+
+#antag
+model_a_DIAM_control <- lmerTest::lmer(antag_agg ~ 1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc + antag_mean_total_t_gmc + S8I_dut_s_slf_wpm_gmc + S8I_int_s_slf_wpm_gmc + S8I_adv_s_slf_wpm_gmc + S8I_mat_s_slf_wpm_gmc+ S8I_pos_s_slf_wpm_gmc + S8I_neg_s_slf_wpm_gmc + S8I_dec_s_slf_wpm_gmc + S8I_soc_s_slf_wpm_gmc + (1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc |groupID / ID) , data, REML = F, control=lmerControl(optimizer="bobyqa")) 
+summary_rounded_a_all <- round(summary(model_a_DIAM_control)$coefficients, 3)
+print(summary_rounded_a_all)
+
+
+#neuro
+model_n_DIAM_control <- lmerTest::lmer(neuro_agg ~ 1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc + neuro_mean_total_t_gmc + S8I_dut_s_slf_wpm_gmc  + S8I_int_s_slf_wpm_gmc + S8I_adv_s_slf_wpm_gmc + S8I_mat_s_slf_wpm_gmc+ S8I_pos_s_slf_wpm_gmc + S8I_neg_s_slf_wpm_gmc + S8I_dec_s_slf_wpm_gmc + S8I_soc_s_slf_wpm_gmc + (1 + S8I_dut_s_slf_wpc + S8I_int_s_slf_wpc + S8I_adv_s_slf_wpc +S8I_mat_s_slf_wpc + S8I_pos_s_slf_wpc + S8I_neg_s_slf_wpc + S8I_dec_s_slf_wpc + S8I_soc_s_slf_wpc |groupID / ID) , data, REML = F, control=lmerControl(optimizer="bobyqa")) 
+
+summary_rounded_n_all <- round(summary(model_n_DIAM_control)$coefficients, 3)
+print(summary_rounded_n_all)
+```
+
+                       Estimate Std. Error      df t value Pr(>|t|)
+(Intercept)               2.229      0.034  56.200  66.420    0.000
+S8I_dut_s_slf_wpc         c      0.008  73.303   3.385    0.001
+S8I_int_s_slf_wpc         c      0.008  53.495   0.173    0.863
+S8I_adv_s_slf_wpc         c      0.016  72.669   0.536    0.593
+S8I_mat_s_slf_wpc         c      0.009  74.450   4.697    0.000
+S8I_pos_s_slf_wpc        -c      0.009  80.235  -1.139    0.258
+S8I_neg_s_slf_wpc         c      0.010 107.291  10.738    0.000
+S8I_dec_s_slf_wpc         c      0.022  40.421   2.804    0.008
+S8I_soc_s_slf_wpc        -c      0.008  48.229  -1.566    0.124
+neuro_mean_total_t_gmc    0.467      0.051 181.779   9.122    0.000
+S8I_dut_s_slf_wpm_gmc     0.044      0.034 178.943   1.314    0.190
+S8I_int_s_slf_wpm_gmc     0.045      0.040 168.954   1.116    0.266
+S8I_adv_s_slf_wpm_gmc     0.200      0.100 178.699   2.001    0.047
+S8I_mat_s_slf_wpm_gmc     0.000      0.032 174.134  -0.001    0.999
+S8I_pos_s_slf_wpm_gmc    -0.068      0.045 184.817  -1.510    0.133
+S8I_neg_s_slf_wpm_gmc     0.371      0.052 183.059   7.073    0.000
+S8I_dec_s_slf_wpm_gmc    -0.040      0.100 173.625  -0.401    0.689
+S8I_soc_s_slf_wpm_gmc     0.047      0.040 183.916   1.159    0.248
+
+
+# 3. Plots
+
+## Spaghetti plots (Models IV Situation Perception Random)
+
+### agentic extraversion
+```{r}
+mods_list_e  <- mods_e$mods_random
+coefs_list_e <- purrr::map(mods_list_e, ~coef(.)$ID)
+rand_coefs_list_e <- purrr::map(coefs_list_e, ~.[c(1,3)])
+
+# confirmatory
+plot_extra_d <- ggplot(dat, aes(x = S8I_dut_s_slf_wpc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Duty", y = "Agentic Extraversion States") 
+
+ggsave("Extraversion_Duty.png", plot_extra_d)
+
+plot_extra_i <- ggplot(dat, aes(x = S8I_int_s_slf_wpc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[2]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[2]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) +
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Intellect", y = "Agentic Extraversion States") 
+
+plot_extra_a <- ggplot(dat, aes(x = S8I_adv_s_slf_wpc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[3]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[3]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Adversity", y = "Agentic Extraversion States") 
+
+plot_extra_m <- ggplot(dat, aes(x = S8I_mat_s_slf_wpc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[4]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[4]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Mating", y = "Agentic Extraversion States") 
+
+plot_extra_m_g <- ggplot(dat_i, aes(x = S8I_mat_s_slf_wpc, y = extra_agg, color = as.factor(gender))) + 
+  geom_smooth(method = lm, size = 0.4, na.rm = TRUE, alpha = 0.001) + 
+  geom_abline(aes(slope = mean(rand_coefs_list_e[[4]]$diam_state), 
+                  intercept = mean(rand_coefs_list_e[[4]]$`(Intercept)`), 
+                  color = "Mean Line"), size = 1) +
+  scale_y_continuous(limits = c(0, 6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  scale_color_brewer(palette = "Set1") +
+  labs(x = "Perceived Mating", y = "Agentic Extraversion States") +
+  theme(legend.position = "top")  # Adjust legend position if necessary
+
+plot_extra_p <- ggplot(dat, aes(x = S8I_pos_s_slf_wpc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[5]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[5]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Positivity", y = "Agentic Extraversion States") 
+
+plot_extra_n <- ggplot(dat, aes(x = S8I_neg_s_slf_wpc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[6]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[6]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Negativity", y = "Agentic Extraversion States") 
+
+plot_extra_de <- ggplot(dat, aes(x = S8I_dec_s_slf_wpc,y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[7]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[7]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Deception", y = "Agentic Extraversion States") 
+
+# confirmatory
+plot_extra_s <- ggplot(dat, aes(x = S8I_soc_s_slf_wpc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[8]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[8]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Sociality", y = "Agentic Extraversion States")  
+
+ggsave("Extraversion_Sociality.png", plot_extra_s)
+
+# Combine all plots
+combined_plots_extra <- plot_extra_d + plot_extra_i + plot_extra_a + plot_extra_m + plot_extra_p + plot_extra_n + plot_extra_de + plot_extra_s 
+ggsave("combined_plots_extra.pdf", combined_plots_extra, width = 14, height = 8)
+```
+
+### self-centered antagonism 
+
+```{r}
+mods_list_a <- mods_a$mods_random
+coefs_list_a <- purrr::map(mods_list_a, ~coef(.)$ID)
+rand_coefs_list_a <- purrr::map(coefs_list_a, ~.[c(1,3)])
+
+plot_antag_d <- ggplot(dat, aes(x = S8I_dut_s_slf_wpc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) +
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Duty", y = "Self-centered Antagonism States") 
+
+plot_antag_i <- ggplot(dat, aes(x = S8I_int_s_slf_wpc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[2]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[2]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Intellect", y = "Self-centered Antagonism States") 
+
+#confirmatory
+plot_antag_a <- ggplot(dat, aes(x = S8I_adv_s_slf_wpc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[3]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[3]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Adversity", y = "Self-centered Antagonism States") 
+ggsave("Antagonism_Adversity.png", plot_antag_a)
+
+plot_antag_m <- ggplot(dat, aes(x = S8I_mat_s_slf_wpc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[4]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[4]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Mating", y = "Self-centered Antagonism States") 
+
+plot_antag_p <- ggplot(dat, aes(x = S8I_pos_s_slf_wpc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[5]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[5]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Positivity", y = "Self-centered Antagonism States") 
+
+plot_antag_n <- ggplot(dat, aes(x = S8I_neg_s_slf_wpc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[6]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[6]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) +
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Negativity", y = "Self-centered Antagonism States") 
+
+plot_antag_de <- ggplot(dat, aes(x = S8I_dec_s_slf_wpc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[7]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[7]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) +
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Deception", y = "Self-centered Antagonism States") 
+
+plot_antag_s <- ggplot(dat, aes(x = S8I_soc_s_slf_wpc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[8]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[8]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) +
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Sociality", y = "Self-centered Antagonism States")  
+
+# Combine all plots
+combined_plots_antag <- plot_antag_d + plot_antag_i + plot_antag_a + plot_antag_m + plot_antag_p + plot_antag_n + plot_antag_de + plot_antag_s 
+ggsave("combined_plots_antag.pdf", combined_plots_antag, width = 14, height = 8)
+
+```
+
+### narcissistic neuroticism 
+
+```{r}
+mods_list_n  <- mods_n$mods_random
+coefs_list_n <- purrr::map(mods_list_n, ~coef(.)$ID)
+rand_coefs_list_n <- purrr::map(coefs_list_n, ~.[c(1,3)])
+
+# confirmatory
+plot_neuro_d <- ggplot(dat, aes(x = S8I_dut_s_slf_wpc, y = neuro_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Duty", y = "Narcissistic Neuroticism States") 
+
+plot_neuro_i <- ggplot(dat, aes(x = S8I_int_s_slf_wpc, y = neuro_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[2]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[2]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) +
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Intellect", y = "Narcissistic Neuroticism States") 
+
+plot_neuro_a <- ggplot(dat, aes(x = S8I_adv_s_slf_wpc, y = neuro_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[3]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[3]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Adversity", y = "Narcissistic Neuroticism States") 
+
+plot_neuro_m <- ggplot(dat, aes(x = S8I_mat_s_slf_wpc,, y = neuro_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[4]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[4]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Mating", y = "Narcissistic Neuroticism States") 
+
+plot_neuro_p <- ggplot(dat, aes(x = S8I_pos_s_slf_wpc,, y = neuro_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[5]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[5]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Positivity", y = "Narcissistic Neuroticism States") 
+
+plot_neuro_n <- ggplot(dat, aes(x = S8I_neg_s_slf_wpc,, y = neuro_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[6]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[6]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Negativity", y = "Narcissistic Neuroticism States") 
+
+plot_neuro_de <- ggplot(dat, aes(x = S8I_dec_s_slf_wpc,, y = neuro_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[7]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[7]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Deception", y = "Narcissistic Neuroticism States") 
+
+# confirmatory
+plot_neuro_s <- ggplot(dat, aes(x = S8I_soc_s_slf_wpc, y = neuro_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .001) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[8]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[8]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(0,6)) + 
+  scale_x_continuous(limits=c(-6,6)) + 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1") + 
+  labs(x = "Perceived Sociality", y = "Narcissistic Neuroticism States")  
+
+# Combine all plots
+combined_plots_neuro <- plot_neuro_d + plot_neuro_i + plot_neuro_a + plot_neuro_m + plot_neuro_p + plot_neuro_n + plot_neuro_de + plot_neuro_s 
+ggsave("combined_plots_neuro.pdf", combined_plots_neuro, width = 14, height = 8)
+```
+
+## Other plots
+### agentic extraversion
+
+I could also use the mlm_spaghetti_plot fucntion from the bmlm package.
+
+```{r plots_basic_e}
+mods_list_e  <- mods_e$mods_random
+coefs_list_e <- purrr::map(mods_list_e, ~coef(.)$ID)
+rand_coefs_list_e <- purrr::map(coefs_list_e, ~.[c(1,3)])
+
+plots_e <- list()
+for(i in seq_along(rand_coefs_list_e)) {
+  plot <- ggplot(rand_coefs_list_e[[i]], aes(color = ID)) +
+    scale_y_continuous(limits=c(0,6))+ 
+    scale_x_continuous(limits=c(-3,3))+ 
+    geom_abline(aes(slope=diam_state,intercept=`(Intercept)`), colour = "grey") + 
+    geom_abline(aes(slope=mean(diam_state), intercept = mean(`(Intercept)`))) + 
+    labs(x = paste0("diamond_", my.labels[i]) , y = "Agentic Extraversion") + 
+    theme("aspect.ratio" = .7) 
+  plots_e[[i]]<- plot
+}
+
+# Display the plots
+plots_e[[1]]
+plots_e[[2]]
+plots_e[[3]]
+plots_e[[4]]
+plots_e[[5]]
+plots_e[[6]]
+plots_e[[7]]
+plots_e[[8]]
+
+# save plots
+ggsave("plot_extra_duty.pdf", plots_e[[1]], width = 8, height = 6)
+ggsave("plot_extra_soc.pdf", plots_e[[8]], width = 8, height = 6)
+all_plots_e <-  plots_e[[1]] + plots_e[[2]]+ plots_e[[3]]+ plots_e[[4]]+ plots_e[[5]]+ plots_e[[6]]+ plots_e[[7]]+ plots_e[[8]]
+ggsave("combined_plots_extra_2.pdf", all_plots_e, width = 14, height = 8)
+
+# other plots
+ggplot(dat[c(1:2000),], aes(x = S8I_dut_s_slf_wpm_gmc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .1) + 
+  geom_point(shape=20 , na.rm = T) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(1,6))+ 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1")
+
+ggplot(dat[c(1:2000),], aes(x = S8I_mat_s_slf_wpm_gmc, y = extra_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .1) + 
+  geom_point(shape=20 , na.rm = T) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_e[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_e[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(1,6))+ 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1")
+```
+
+### self-centered antagonism 
+
+```{r plots_basic_a}
+mods_list_a <- mods_a$mods_random
+coefs_list_a <- purrr::map(mods_list_a, ~coef(.)$ID)
+rand_coefs_list_a <- purrr::map(coefs_list_a, ~.[c(1,3)])
+
+plots_a <- list()
+for(i in seq_along(rand_coefs_list_a)) {
+  plot <- ggplot(rand_coefs_list_a[[i]], aes(color = ID)) +
+    scale_y_continuous(limits=c(1,6))+ 
+    scale_x_continuous(limits=c(-3,3))+ 
+    geom_abline(aes(slope=diam_state,intercept=`(Intercept)`), colour = "grey", size = .3) + 
+    geom_abline(aes(slope=mean(diam_state), intercept = mean(`(Intercept)`)), size = 1) +
+    labs(x = paste0("diamond_", my.labels[i]) , y = "Self-centered Antagonism") + 
+    theme("aspect.ratio" = .7) 
+  plots_a [[i]]<- plot
+}
+
+
+# Display the plots
+plots_a[[1]]
+plots_a[[2]]
+plots_a[[3]]
+plots_a[[4]]
+plots_a[[5]]
+plots_a[[6]]
+plots_a[[7]]
+plots_a[[8]]
+
+# save plots
+ggsave("plot_antag_adversity.pdf", plots_a[[3]], width = 8, height = 6) #conf
+all_plots_a <-  plots_a[[1]] + plots_a[[2]]+ plots_a[[3]]+ plots_a[[4]]+ plots_a[[5]]+ plots_a[[6]]+ plots_a[[7]]+ plots_a[[8]]
+ggsave("combined_plots_antag_2.pdf", all_plots_a, width = 14, height = 8)
+
+# other plots
+ggplot(dat[c(1:2000),], aes(x = S8I_dut_s_slf_wpm_gmc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .1) + 
+  geom_point(shape=20 , na.rm = T) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(1,6))+ 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1")
+
+ggplot(dat[c(1:2000),], aes(x = S8I_mat_s_slf_wpm_gmc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .1) + 
+  geom_point(shape=20 , na.rm = T) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[4]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[4]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(1,6))+ 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1")
+
+ggplot(dat[c(1:2000),], aes(x = S8I_int_s_slf_wpm_gmc, y = antag_agg, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .1) + 
+  geom_point(shape=20 , na.rm = T) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_a[[2]]$diam_state), intercept = 
+                    mean(rand_coefs_list_a[[2]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(1,6))+ 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1")
+```
+
+### narcissistic neuroticism 
+
+```{r plots_basic_n}
+mods_list_n  <- mods_n$mods_random
+coefs_list_n <- purrr::map(mods_list_n, ~coef(.)$ID)
+rand_coefs_list_n <- purrr::map(coefs_list_n, ~.[c(1,3)])
+
+plots_n <- list()
+for(i in seq_along(rand_coefs_list_n)) {
+  plot <- ggplot(rand_coefs_list_n[[i]], aes(color = ID)) +
+    scale_y_continuous(limits=c(1,6))+ 
+    scale_x_continuous(limits=c(-3,3))+ 
+    geom_abline(aes(slope=diam_state,intercept=`(Intercept)`), colour = "grey") + 
+    geom_abline(aes(slope=mean(diam_state), intercept = mean(`(Intercept)`))) + 
+    labs(x = paste0("diamond_", my.labels[i]) , y = "Narcssistic Neuroticism") + 
+    theme("aspect.ratio" = .7) 
+  plots_n[[i]]<- plot
+}
+
+# Display the plots
+plots_n[[1]]
+plots_n[[2]]
+plots_n[[3]]
+plots_n[[4]]
+plots_n[[5]]
+plots_n[[6]]
+plots_n[[7]]
+plots_n[[8]]
+
+# save plots
+all_plots_n <-  plots_n[[1]] + plots_n[[2]]+ plots_n[[3]]+ plots_n[[4]]+ plots_n[[5]]+ plots_n[[6]]+ plots_n[[7]]+ plots_n[[8]]
+ggsave("combined_plots_neuro_2.pdf", all_plots_n, width = 14, height = 8)
+
+# other plots
+ggplot(dat[c(1:2000),], aes(x = S8I_dut_s_slf_wpm_gmc, y = neuro_agg_wpc, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .1) + 
+  geom_point(shape=20 , na.rm = T) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(1,6))+ 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1")
+
+ggplot(dat[c(1:2000),], aes(x = S8I_mat_s_slf_wpm_gmc, y = neuro_agg_wpc, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .1) + 
+  geom_point(shape=20 , na.rm = T) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(1,6))+ 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1")
+
+ggplot(dat[c(1:2000),], aes(x = S8I_int_s_slf_wpm_gmc, y = neuro_agg_wpc, color=as.factor(ID))) + 
+  geom_smooth(method=lm, size = .4, na.rm = T, alpha = .1) + 
+  geom_point(shape=20 , na.rm = T) + 
+  geom_abline(aes(slope=mean(rand_coefs_list_n[[1]]$diam_state), intercept = 
+                    mean(rand_coefs_list_n[[1]]$`(Intercept)`)), size = 1) +
+  scale_y_continuous(limits=c(1,6))+ 
+  theme(legend.position="none") +
+  scale_fill_brewer(palette="Set1")
+```
+
+# 3. Pull Estimates for Diam State
+
+```{r}
+estimates_diam_e <- as.data.frame(mods_e$coefs_random) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+  print(estimates_diam_e)
+
+estimates_diam_a <- as.data.frame(mods_a$coefs_random) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+  print(estimates_diam_a)
+
+  estimates_diam_n <- as.data.frame(mods_n$coefs_random) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+  print(estimates_diam_n)
+```
+
+```{r}
+#controlled for happiness 
+estimates_diam_e_hap <- as.data.frame(mods_e$coefs_random_hap) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+  print(estimates_diam_e_hap)
+
+estimates_diam_a_hap <- as.data.frame(mods_a$coefs_random_hap) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+  print(estimates_diam_a_hap)
+
+  estimates_diam_n_hap <- as.data.frame(mods_n$coefs_random_hap) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+  print(estimates_diam_n_hap)
+```
+
+
+
+
+# 4. Compute Confidence Intervals and adjust them
+
+```{r}
+### Agentic Extraversion
+all_ps_random_e <- mods_e$coefs_random[6]
+ps_diam_e <-  all_ps_random_e[seq(3, 31, by = 4),]
+order(ps_diam_e) #order in ascending order (smallest is listed first)
+#The most extreme result (smallest p-value or largest effect) gets the smallest adjusted significance level and the least extreme result (largest p-value or smallest effect) gets the largest adjusted significance level.
+
+# I pre-registered k=8; so this is how I stil assigned those, although the confirmatory analyses are handled differently
+
+CI_EXTRA_D_random <- round(confint(mods_e$mods_random[[1]], "beta_", method = "Wald", level = 0.90) ,3) #conformity #1
+CI_EXTRA_I_random <- round(confint(mods_e$mods_random[[2]], "beta_", method = "Wald", level = 1-(.05/5)),3) #2
+CI_EXTRA_A_random <- round(confint(mods_e$mods_random[[3]], "beta_", method = "Wald", level = 1-(.05/4)),3) #3
+CI_EXTRA_M_random <- round(confint(mods_e$mods_random[[4]], "beta_", method = "Wald", level = 1-(.05/7)),3) #4
+CI_EXTRA_O_random <- round(confint(mods_e$mods_random[[5]], "beta_", method = "Wald", level = 1-(.05/8)),3) #5
+CI_EXTRA_N_random <- round(confint(mods_e$mods_random[[6]], "beta_", method = "Wald", level = 1-(.05/2)),3) #6
+CI_EXTRA_De_random <-round(confint(mods_e$mods_random[[7]], "beta_", method = "Wald", level = 1-(.05/3)),3) #7
+CI_EXTRA_S_random <- round(confint(mods_e$mods_narc_fix[[8]], "beta_", method = "Wald", level = 0.90) ,3) #conformity #6
+
+coefs_EXTRA_random <- rbind(CI_EXTRA_D_random, CI_EXTRA_I_random, CI_EXTRA_A_random, CI_EXTRA_M_random, CI_EXTRA_O_random, CI_EXTRA_N_random, CI_EXTRA_De_random, CI_EXTRA_S_random)
+table_EXTRA_random <- cbind(mods_e$coefs_random, coefs_EXTRA_random)
+table_EXTRA_random[c(seq(3, 31, by = 4)), c(2, 7, 8)]
+kableExtra::kable_styling(knitr::kable(table_EXTRA_random[c(seq(3, 31, by = 4)), c(2, 7, 8)]))
+
+## Self-centered Antagonism
+all_ps_random_a <- mods_a$coefs_random[6]
+ps_diam_a <-  all_ps_random_a[seq(3, 31, by = 4),]
+order(ps_diam_a) #  this order to adjust the alpha level for the confints 
+
+CI_ANTAG_D_random <- round(confint(mods_a$mods_random[[1]], "beta_", method = "Wald", level = 1-(.05/8)),3) 
+CI_ANTAG_I_random <- round(confint(mods_a$mods_random[[2]], "beta_", method = "Wald", level = 1-(.05/1)),3) 
+CI_ANTAG_A_random <- round(confint(mods_a$mods_random[[3]], "beta_", method = "Wald", level =  0.90) ,3) #confirmatory #7
+CI_ANTAG_M_random <- round(confint(mods_a$mods_random[[4]], "beta_", method = "Wald", level = 1-(.05/4)),3) 
+CI_ANTAG_O_random <- round(confint(mods_a$mods_random[[5]], "beta_", method = "Wald", level = 1-(.05/6)),3)
+CI_ANTAG_N_random <- round(confint(mods_a$mods_random[[6]], "beta_", method = "Wald", level = 1-(.05/5)),3)
+CI_ANTAG_De_random <-round(confint(mods_a$mods_random[[7]], "beta_", method = "Wald", level = 1-(.05/3)),3)
+CI_ANTAG_S_random <- round(confint(mods_a$mods_narc_fix[[8]], "beta_", method = "Wald", level = 1-(.05/2)),3)
+
+coefs_ANTAG_random <- rbind(CI_ANTAG_D_random, CI_ANTAG_I_random, CI_ANTAG_A_random, CI_ANTAG_M_random, CI_ANTAG_O_random, CI_ANTAG_N_random, CI_ANTAG_De_random, CI_ANTAG_S_random)
+table_ANTAG_random <- cbind(mods_a$coefs_random, coefs_ANTAG_random)
+table_ANTAG_random[c(seq(3, 31, by = 4)), c(2, 7, 8)]
+kableExtra::kable_styling(knitr::kable(table_ANTAG_random[c(seq(3, 31, by = 4)), c(2, 7, 8)]))
+
+## Narcissistic Neuroticism
+all_ps_random_n <- mods_n$coefs_random[6]
+ps_diam_n <-  all_ps_random_n[seq(3, 31, by = 4),]
+order(ps_diam_n) #  this order to adjust the alpha level for the confints 
+
+CI_NEURO_D_random <- round(confint(mods_n$mods_random[[1]], "beta_", method = "Wald",level = 1-(.05/8)),3)
+CI_NEURO_I_random <- round(confint(mods_n$mods_random[[2]], "beta_", method = "Wald",level = 1-(.05/1)),3)
+CI_NEURO_A_random <- round(confint(mods_n$mods_random[[3]], "beta_", method = "Wald",level = 1-(.05/7)),3)
+CI_NEURO_M_random <- round(confint(mods_n$mods_random[[4]], "beta_", method = "Wald",level = 1-(.05/4)),3)
+CI_NEURO_O_random <- round(confint(mods_n$mods_random[[5]], "beta_", method = "Wald",level = 1-(.05/6)),3)
+CI_NEURO_N_random <- round(confint(mods_n$mods_random[[6]], "beta_", method = "Wald",level = 1-(.05/5)),3)
+CI_NEURO_De_random <-round(confint(mods_n$mods_random[[7]], "beta_", method = "Wald",level = 1-(.05/3)),3)
+CI_NEURO_S_random <- round(confint(mods_n$mods_random[[8]], "beta_", method = "Wald",level = 1-(.05/2)),3)
+
+coefs_NEURO_random <- rbind(CI_NEURO_D_random, CI_NEURO_I_random, CI_NEURO_A_random, CI_NEURO_M_random, CI_NEURO_O_random, CI_NEURO_N_random, CI_NEURO_De_random, CI_NEURO_S_random)
+table_NEURO_random <- cbind(mods_n$coefs_random, coefs_NEURO_random)
+table_NEURO_random[c(seq(3, 31, by = 4)), c(2, 7, 8)]
+kableExtra::kable_styling(knitr::kable(table_NEURO_random[c(seq(3, 31, by = 4)), c(2, 7, 8)]))
+```
+
+
+# 5. Extract p-values and adjust them
+
+## Diamond States 
+
+The other p-values are all not signficiant anyways, so no need to adjust them. 
+```{r}
+#for exploratory analyses
+# Models for agentic extraversion
+pvalues_e1 <- as.data.frame(mods_e$coefs_random) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+p_values_e <- pvalues_e1 %>% pull(Pr...t..)
+p_values_e_adjusted <-p.adjust(p_values_e, method="holm")
+
+#p-value also needs to be adjusted to be one-tailed, as we only hypothesised in one direction # duty pos. relation with agentic extraversion and positivty pos. relation with agentic extraversion
+p_value_hy1 <- pvalues_e1 %>% filter(row_names %in% "diam_state_d") %>% pull(Pr...t..)
+p_value_hy2 <- pvalues_e1 %>% filter(row_names %in% "diam_state_s") %>% pull(Pr...t..)
+p_value_h1_adj <- round(p_value_hy1/ 2, 3)
+p_value_h2_adj <- round(p_value_hy2/ 2, 3)
+
+# Models for self-centered antagonism
+pvalues_a1 <- as.data.frame(mods_a$coefs_random) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+p_values_a <- pvalues_a1 %>% pull(Pr...t..)
+p_values_a_adjusted <-p.adjust(p_values_a, method="holm")
+
+#for hypotehses testing - here alpha needs to be one-tailed
+p_value_hy3 <- pvalues_a1 %>% filter(row_names %in% "diam_state_a") %>% pull(Pr...t..)
+p_value_hy3_adj <- p_value_hy3/ 2
+
+# Models for narcissistic neuro
+p_values_n <- as.data.frame(mods_n$coefs_random) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) %>%
+  pull(Pr...t..)
+
+p_values_n_adjusted <-p.adjust(p_values_n, method="holm")
+```
+
+### controlled for happiness
+```{r}
+#for exploratory analyses
+# Models for agentic extraversion
+pvalues_e1_hap <- as.data.frame(mods_e$coefs_random_hap) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+p_values_e_hap <- pvalues_e1_hap %>% pull(Pr...t..)
+p_values_e_adjusted_hap <-p.adjust(p_values_e_hap, method="holm")
+
+#p-value also needs to be adjusted to be one-tailed, as we only hypothesised in one direction # duty pos. relation with agentic extraversion and positivty pos. relation with agentic extraversion
+p_value_hy1_hap <- pvalues_e1_hap %>% filter(row_names %in% "diam_state_d") %>% pull(Pr...t..)
+p_value_hy2_hap <- pvalues_e1_hap %>% filter(row_names %in% "diam_state_s") %>% pull(Pr...t..)
+p_value_h1_adj_hap <- round(p_value_hy1_hap/ 2, 3)
+p_value_h2_adj_hap <- round(p_value_hy2_hap/ 2, 3)
+
+# Models for self-centered antagonism
+pvalues_a1_hap <- as.data.frame(mods_a$coefs_random_hap) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) 
+p_values_a_hap <- pvalues_a1_hap %>% pull(Pr...t..)
+p_values_a_adjusted_hap <-p.adjust(p_values_a_hap, method="holm")
+
+#for hypotehses testing - here alpha needs to be one-tailed
+p_value_hy3_hap <- pvalues_a1_hap %>% filter(row_names %in% "diam_state_a") %>% pull(Pr...t..)
+p_value_hy3_adj_hap <- p_value_hy3_hap/ 2
+
+# Models for narcissistic neuro
+p_values_n_hap <- as.data.frame(mods_n$coefs_random_hap) %>%
+  tibble::rownames_to_column(var = "row_names") %>%
+  filter(startsWith(row_names, "diam_state")) %>%
+  pull(Pr...t..)
+
+p_values_n_adjusted_hap <-p.adjust(p_values_n_hap, method="holm")
+```
+
+
+
+
+
+# 6. Model comparison
+
+```{r}
+get_smallest_model <- function(row) {
+  if (row["model1"] == min(row["model1"], row["model2"], row["model3"])) {
+    return("model1")
+  } else if (row["model2"] == min(row["model1"], row["model2"], row["model3"])) {
+    return("model2")
+  } else {
+    return("model3")
+  }
+}
+```
+
+## AIC
+
+### agentic extraversion
+```{r}
+extra_aic_model1 <- list(d = mods_e$info_t$d[1], i = mods_e$info_t$i[1], a = mods_e$info_t$a[1], m = mods_e$info_t$m[1], o = mods_e$info_t$o[1], n = mods_e$info_t$n[1], de = mods_e$info_t$de[1], s = mods_e$info_t$s[1])
+extra_aic_model2 <- list(d = mods_e$info_f$d[1], i = mods_e$info_f$i[1], a = mods_e$info_f$a[1], m = mods_e$info_f$m[1], o = mods_e$info_f$o[1], n = mods_e$info_f$n[1], de = mods_e$info_f$de[1], s = mods_e$info_f$s[1])
+extra_aic_model3 <- list(d = mods_e$info_r$d[1], i = mods_e$info_r$i[1], a = mods_e$info_r$a[1], m = mods_e$info_r$m[1], o = mods_e$info_r$o[1], n = mods_e$info_r$n[1], de = mods_e$info_r$de[1], s = mods_e$info_r$s[1])
+
+comparison_df_extra <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_extra <- data.frame(
+    letter = letter,
+    model1 = extra_aic_model1[[letter]],
+    model2 = extra_aic_model2[[letter]],
+    model3 = extra_aic_model3[[letter]]
+  )
+  comparison_df_extra <- rbind(comparison_df_extra, comparison_result_extra)
+}
+comparison_df_extra$smallest_model <- apply(comparison_df_extra[, -1], 1, get_smallest_model)
+print(comparison_df_extra)
+```
+
+
+### self-centered Antagonism
+```{r}
+antag_aic_model1 <- list(d = mods_a$info_t$d[1], i = mods_a$info_t$i[1], a = mods_a$info_t$a[1], m = mods_a$info_t$m[1], o = mods_a$info_t$o[1], n = mods_a$info_t$n[1], de = mods_a$info_t$de[1], s = mods_a$info_t$s[1])
+antag_aic_model2 <- list(d = mods_a$info_f$d[1], i = mods_a$info_f$i[1], a = mods_a$info_f$a[1], m = mods_a$info_f$m[1], o = mods_a$info_f$o[1], n = mods_a$info_f$n[1], de = mods_a$info_f$de[1], s = mods_a$info_f$s[1])
+antag_aic_model3 <- list(d = mods_a$info_r$d[1], i = mods_a$info_r$i[1], a = mods_a$info_r$a[1], m = mods_a$info_r$m[1], o = mods_a$info_r$o[1], n = mods_a$info_r$n[1], de = mods_a$info_r$de[1], s = mods_a$info_r$s[1])
+
+comparison_df_antag <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_antag <- data.frame(
+    letter = letter,
+    model1 = antag_aic_model1[[letter]],
+    model2 = antag_aic_model2[[letter]],
+    model3 = antag_aic_model3[[letter]]
+  )
+  comparison_df_antag <- rbind(comparison_df_antag, comparison_result_antag)
+}
+comparison_df_antag$smallest_model <- apply(comparison_df_antag[, -1], 1, get_smallest_model)
+print(comparison_df_antag)
+#the soc antagonism model is the only one where the AIC was better for the model without random intercept
+```
+
+### narcissitic neuroticism
+```{r}
+neuro_aic_model1 <- list(d = mods_n$info_t$d[1], i = mods_n$info_t$i[1], a = mods_n$info_t$a[1], m = mods_n$info_t$m[1], o = mods_n$info_t$o[1], n = mods_n$info_t$n[1], de = mods_n$info_t$de[1], s = mods_n$info_t$s[1])
+neuro_aic_model2 <- list(d = mods_n$info_f$d[1], i = mods_n$info_f$i[1], a = mods_n$info_f$a[1], m = mods_n$info_f$m[1], o = mods_n$info_f$o[1], n = mods_n$info_f$n[1], de = mods_n$info_f$de[1], s = mods_n$info_f$s[1])
+neuro_aic_model3 <- list(d = mods_n$info_r$d[1], i = mods_n$info_r$i[1], a = mods_n$info_r$a[1], m = mods_n$info_r$m[1], o = mods_n$info_r$o[1], n = mods_n$info_r$n[1], de = mods_n$info_r$de[1], s = mods_n$info_r$s[1])
+
+comparison_df_neuro <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_neuro <- data.frame(
+    letter = letter,
+    model1 = neuro_aic_model1[[letter]],
+    model2 = neuro_aic_model2[[letter]],
+    model3 = neuro_aic_model3[[letter]]
+  )
+  comparison_df_neuro <- rbind(comparison_df_neuro, comparison_result_neuro)
+}
+comparison_df_neuro$smallest_model <- apply(comparison_df_neuro[, -1], 1, get_smallest_model)
+print(comparison_df_neuro)
+```
+
+## BIC
+
+### agentic extraversion
+```{r}
+extra_bic_model1 <- list(d = mods_e$info_t$d[2], i = mods_e$info_t$i[2], a = mods_e$info_t$a[2], m = mods_e$info_t$m[2], o = mods_e$info_t$o[2], n = mods_e$info_t$n[2], de = mods_e$info_t$de[2], s = mods_e$info_t$s[2])
+extra_bic_model2 <- list(d = mods_e$info_f$d[2], i = mods_e$info_f$i[2], a = mods_e$info_f$a[2], m = mods_e$info_f$m[2], o = mods_e$info_f$o[2], n = mods_e$info_f$n[2], de = mods_e$info_f$de[2], s = mods_e$info_f$s[2])
+extra_bic_model3 <- list(d = mods_e$info_r$d[2], i = mods_e$info_r$i[2], a = mods_e$info_r$a[2], m = mods_e$info_r$m[2], o = mods_e$info_r$o[2], n = mods_e$info_r$n[2], de = mods_e$info_r$de[2], s = mods_e$info_r$s[2])
+
+comparison_df_extra <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_extra <- data.frame(
+    letter = letter,
+    model1 = extra_bic_model1[[letter]],
+    model2 = extra_bic_model2[[letter]],
+    model3 = extra_bic_model3[[letter]]
+  )
+  comparison_df_extra <- rbind(comparison_df_extra, comparison_result_extra)
+}
+comparison_df_extra$smallest_model <- apply(comparison_df_extra[, -1], 1, get_smallest_model)
+print(comparison_df_extra)
+```
+
+
+### self-centered Antagonism
+```{r}
+antag_bic_model1 <- list(d = mods_a$info_t$d[2], i = mods_a$info_t$i[2], a = mods_a$info_t$a[2], m = mods_a$info_t$m[2], o = mods_a$info_t$o[2], n = mods_a$info_t$n[2], de = mods_a$info_t$de[2], s = mods_a$info_t$s[2])
+antag_bic_model2 <- list(d = mods_a$info_f$d[2], i = mods_a$info_f$i[2], a = mods_a$info_f$a[2], m = mods_a$info_f$m[2], o = mods_a$info_f$o[2], n = mods_a$info_f$n[2], de = mods_a$info_f$de[2], s = mods_a$info_f$s[2])
+antag_bic_model3 <- list(d = mods_a$info_r$d[2], i = mods_a$info_r$i[2], a = mods_a$info_r$a[2], m = mods_a$info_r$m[2], o = mods_a$info_r$o[2], n = mods_a$info_r$n[2], de = mods_a$info_r$de[2], s = mods_a$info_r$s[2])
+
+comparison_df_antag <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_antag <- data.frame(
+    letter = letter,
+    model1 = antag_bic_model1[[letter]],
+    model2 = antag_bic_model2[[letter]],
+    model3 = antag_bic_model3[[letter]]
+  )
+  comparison_df_antag <- rbind(comparison_df_antag, comparison_result_antag)
+}
+comparison_df_antag$smallest_model <- apply(comparison_df_antag[, -1], 1, get_smallest_model)
+
+print(comparison_df_antag)
+```
+
+### narcissitic neuroticism
+```{r}
+neuro_bic_model1 <- list(d = mods_n$info_t$d[2], i = mods_n$info_t$i[2], a = mods_n$info_t$a[2], m = mods_n$info_t$m[2], o = mods_n$info_t$o[2], n = mods_n$info_t$n[2], de = mods_n$info_t$de[2], s = mods_n$info_t$s[2])
+neuro_bic_model2 <- list(d = mods_n$info_f$d[2], i = mods_n$info_f$i[2], a = mods_n$info_f$a[2], m = mods_n$info_f$m[2], o = mods_n$info_f$o[2], n = mods_n$info_f$n[2], de = mods_n$info_f$de[2], s = mods_n$info_f$s[2])
+neuro_bic_model3 <- list(d = mods_n$info_r$d[2], i = mods_n$info_r$i[2], a = mods_n$info_r$a[2], m = mods_n$info_r$m[2], o = mods_n$info_r$o[2], n = mods_n$info_r$n[2], de = mods_n$info_r$de[2], s = mods_n$info_r$s[2])
+
+comparison_df_neuro <- data.frame()
+for (letter in c("d", "i", "a", "m", "o", "n", "de", "s")) {
+  comparison_result_neuro <- data.frame(
+    letter = letter,
+    model1 = neuro_bic_model1[[letter]],
+    model2 = neuro_bic_model2[[letter]],
+    model3 = neuro_bic_model3[[letter]]
+  )
+  comparison_df_neuro <- rbind(comparison_df_neuro, comparison_result_neuro)
+}
+comparison_df_neuro$smallest_model <- apply(comparison_df_neuro[, -1], 1, get_smallest_model)
+print(comparison_df_neuro)
+```
+
+
